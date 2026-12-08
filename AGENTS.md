@@ -172,6 +172,13 @@ docker compose down
 docker compose up -d aws_floci
 docker compose ps aws_floci
 docker compose logs -f aws_floci
+
+# Scripts de Floci
+./scripts/floci/up.sh       # levanta y espera healthcheck
+./scripts/floci/status.sh   # estado y recursos
+./scripts/floci/smoke.sh    # S3 + DynamoDB de ida y vuelta
+./scripts/floci/down.sh     # detiene sin borrar datos
+./scripts/floci/reset.sh    # borra contenedor y volumen (pide confirmación)
 ```
 
 > `README.md` todavía menciona `src/entrypoints` en algunos ejemplos; el paquete
@@ -201,7 +208,10 @@ docker compose logs -f aws_floci
 | `app/inventory/client.py` | Cliente de inventario (Google Sheets actualmente) |
 | `app/inventory/cache.py` | Caché de inventario en Redis |
 | `app/memory/persistent.py` | Memoria conversacional en Redis |
-| `app/core/config.py` | Configuración con `pydantic-settings` |
+| `app/core/config.py` | Configuración con `pydantic-settings`, feature flags y validación de backends |
+| `app/providers/interfaces.py` | Contratos de proveedores (LLM, embeddings, vector, inventario, docs, web, secretos, observabilidad) |
+| `app/providers/local.py` | Adaptadores locales que envuelven las implementaciones actuales |
+| `app/providers/factory.py` | Selección de adaptador según feature flags |
 | `app/entrypoints/cli.py` | CLI de una consulta e interactivo |
 | `app/entrypoints/api.py` | API FastAPI |
 | `docker-compose.yml` | Servicios locales actuales y servicio `aws_floci` de la migración |

@@ -459,6 +459,14 @@ provider "aws" {
 **Tests:** unitarios actuales siguen pasando; contratos pasan con los
 proveedores locales.
 
+**Estado:** interfaces, adaptadores locales, fábrica por flags y validación al
+arranque implementados (`app/providers/`, `app/core/config.py`). Los adaptadores
+AWS lanzan `ConfigurationError` hasta su fase.
+
+> Hasta la Fase 5, `VECTOR_BACKEND` tiene como valor por defecto `chroma` para
+> no romper el entorno local. El default pasa a `opensearch` cuando el adaptador
+> esté validado contra Floci.
+
 ### Fase 3 — Documentos en S3 (fuente única)
 
 1. Terraform: bucket versionado, cifrado y lifecycle.

@@ -11,7 +11,8 @@ import sys
 import logging
 
 from app.agent.executor import AgentExecutor
-from app.core.config import settings
+from app.core.config import settings, validate_settings
+from app.core.exceptions import ConfigurationError
 
 # Configurar logging para CLI (más silencioso por defecto)
 logging.basicConfig(level=logging.WARNING)
@@ -73,6 +74,14 @@ def main() -> None:
 
     if args.debug:
         logging.basicConfig(level=logging.DEBUG)
+
+    try:
+        validate_settings()
+    except ConfigurationError as exc:
+        print(f"Error de configuración: {exc}", file=sys.stderr)
+        sys.exit(1)
+
+    logger.info(f"Backends activos: {settings.summary_line()}")
 
     if args.question:
         run_single_query(args.question)

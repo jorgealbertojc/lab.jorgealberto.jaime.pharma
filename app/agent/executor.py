@@ -11,12 +11,16 @@ from langgraph.graph import StateGraph, END
 from langchain_core.messages import HumanMessage, AIMessage
 
 from app.core.config import settings
-from app.rag.retriever import Retriever
 from app.rag.enums import SearchType
-from app.inventory.client import InventoryClient
 from app.inventory.schema import Inventario
 from app.agent.state import AgentState, create_initial_state, add_message_to_state
 from app.agent.nodes import AgentNodes
+from app.providers.factory import (
+    get_document_repository,
+    get_inventory_repository,
+    get_vector_store,
+    get_web_search_provider,
+)
 from app.tools import ResponseFormatter
 
 logger = logging.getLogger(__name__)
@@ -28,14 +32,18 @@ class AgentExecutor:
     """
 
     def __init__(self):
-        # 1. Inicializar dependencias
-        logger.info("Inicializando Retriever...")
-        retriever = Retriever(k=3, search_type=SearchType.SIMILARITY, settings=settings)
+        # 1. Inicializar dependencias según las feature flags
+        logger.info(f"Backends activos: {settings.summary_line()}")
+        logger.info("Inicializando Vector Store...")
+        retriever = get_vector_store(
+            settings,
+            k=3,
+            search_type=SearchType.SIMILARITY,
+        )
 
-        logger.info("Obteniendo inventario desde Google Sheets...")
+        logger.info("Obteniendo inventario...")
         try:
-            client = InventoryClient(sheet_name="INV-TI.RE")
-            inventory = client.fetch_inventory()
+            inventory = get_inventory_repository(settings).fetch_inventory()
         except Exception as e:
             # El inventario es opcional: si no hay credenciales o falla la
             # conexión, el agente sigue funcionando solo con RAG.
@@ -43,7 +51,12 @@ class AgentExecutor:
             inventory = Inventario(medicamentos=[], ultima_actualizacion=None)
 
         # 2. Crear instancia de AgentNodes
-        self.nodes = AgentNodes(retriever=retriever, inventory=inventory)
+        self.nodes = AgentNodes(
+            retriever=retriever,
+            inventory=inventory,
+            google_docs=get_document_repository(settings),
+            web_search=get_web_search_provider(settings),
+        )
         self.formatter = ResponseFormatter()
 
         # 3. Construir el grafo manualmente

@@ -18,14 +18,12 @@ import re
 import unicodedata
 from typing import Dict, Any, Literal, List
 
-import requests
 from langchain_core.messages import HumanMessage, AIMessage, BaseMessage
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_ollama import ChatOllama
-from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
 from app.core.config import settings
 from app.inventory.schema import Inventario, Medicamento
+from app.providers.factory import get_llm_provider
 from app.rag.retriever import Retriever
 from app.rag.google_docs import GoogleDocsRetriever
 from app.tools import SearchDocs, SearchInventory, SuggestUpsell, ResponseFormatter
@@ -53,6 +51,7 @@ class AgentNodes:
         inventory: Inventario,
         google_docs: GoogleDocsRetriever | None = None,
         web_search: WebSearch | None = None,
+        llm_provider=None,
     ):
         self.retriever = retriever
         self.inventory = inventory
@@ -70,8 +69,8 @@ class AgentNodes:
         )
         self.formatter = ResponseFormatter()
 
-        # Inicializar modelo de lenguaje (ChatOllama)
-        self.llm = self._build_llm()
+        # Inicializar modelo de lenguaje según el proveedor activo
+        self.llm = (llm_provider or get_llm_provider()).build()
 
         # Prompt template para la generación de respuestas
         self.prompt_template = ChatPromptTemplate.from_messages([
@@ -105,82 +104,6 @@ Reglas:
 """),
             ("human", "{question}")
         ])
-
-    # ------------------------------------------------------------
-    # Construcción del LLM
-    # ------------------------------------------------------------
-
-    def _available_models(self) -> List[str]:
-        """Devuelve los modelos instalados en el servidor Ollama."""
-        try:
-            response = requests.get(
-                f"{settings.IA_MODEL_HOST.rstrip('/')}/api/tags", timeout=5
-            )
-            response.raise_for_status()
-            return [m.get("name", "") for m in response.json().get("models", [])]
-        except Exception as e:
-            logger.warning(f"No se pudo consultar los modelos de Ollama: {e}")
-            return []
-
-    def _build_llm(self) -> Any:
-        """
-        Crea el cliente del LLM.
-
-        - Si el proveedor es "nvidia" y hay NVIDIA_API_KEY, usa la API de
-          NVIDIA NIM (Nemotron).
-        - Si no hay API key, cae a un modelo local de Ollama para no romper
-          el agente.
-        """
-        provider = settings.IA_MODEL_PROVIDER.strip().lower()
-
-        if provider == "nvidia":
-            if settings.NVIDIA_API_KEY:
-                kwargs: Dict[str, Any] = {
-                    "model": settings.IA_MODEL_AGENT_NAME,
-                    "api_key": settings.NVIDIA_API_KEY,
-                    "temperature": settings.IA_MODEL_TEMPERATURE,
-                    "timeout": settings.IA_MODEL_TIMEOUT,
-                    "max_tokens": settings.IA_MODEL_MAX_TOKENS,
-                }
-                if settings.IA_MODEL_BASE_URL:
-                    kwargs["base_url"] = settings.IA_MODEL_BASE_URL
-
-                logger.info(
-                    f"Usando NVIDIA NIM con el modelo "
-                    f"'{settings.IA_MODEL_AGENT_NAME}'."
-                )
-                return ChatNVIDIA(**kwargs)
-
-            logger.warning(
-                "IA_MODEL_PROVIDER='nvidia' pero NVIDIA_API_KEY está vacía. "
-                "Configúrala en .env para usar Nemotron. Mientras tanto se "
-                "usará un modelo local de Ollama."
-            )
-
-        return self._build_ollama()
-
-    def _build_ollama(self, model: str | None = None) -> ChatOllama:
-        """Crea un cliente ChatOllama, con fallback a un modelo instalado."""
-        model = model or settings.IA_MODEL_AGENT_NAME
-        available = self._available_models()
-
-        if available and model not in available:
-            fallback = settings.IA_MODEL_FALLBACK_NAME
-            if fallback not in available:
-                candidates = [m for m in available if "embed" not in m.lower()]
-                fallback = candidates[0] if candidates else available[0]
-            logger.warning(
-                f"El modelo '{model}' no está disponible en Ollama. "
-                f"Se usará el modelo local '{fallback}'."
-            )
-            model = fallback
-
-        return ChatOllama(
-            model=model,
-            base_url=settings.IA_MODEL_HOST,
-            temperature=settings.IA_MODEL_TEMPERATURE,
-            client_kwargs={"timeout": settings.IA_MODEL_TIMEOUT},
-        )
 
     # ------------------------------------------------------------
     # Nodos del grafo

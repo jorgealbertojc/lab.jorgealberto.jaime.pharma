@@ -28,13 +28,15 @@ local con **Floci**.
 
 ## 2. Estado actual del repositorio
 
-- Rama actual de trabajo: `master` (local).
-- Existe un commit local `5ad45ef feat(agent): migrate RAG to Chroma and add
-  knowledge cascade`, **no pusheado** al remoto.
-- `master` debe considerarse estable; la migración AWS se hará en
+- Rama actual de trabajo: `feature/aws-migration`.
+- Existe un commit local de `master` `5ad45ef feat(agent): migrate RAG to Chroma
+  and add knowledge cascade`, **no pusheado** al remoto.
+- `master` debe considerarse estable; la migración AWS se hace en
   `feature/aws-migration`.
 - Servicios Docker del asistente **detenidos**; los volúmenes se conservaron.
-- Última ejecución conocida de tests: **92 passed**.
+- Floci (`aws_floci`) está levantado y **healthy**.
+- Última ejecución conocida de tests: **110 passed** (`tests/unit` +
+  `tests/contract`).
 - `documents/libro_farmacia_utf8.txt` indexado en Chroma, colección
   `pharma_docs`, **109 fragmentos**.
 - `requirements.txt` está **sin trackear** y contiene un paquete incorrecto
@@ -46,6 +48,16 @@ local con **Floci**.
 - `docker-compose.yml` incluye el servicio **`aws_floci`** con healthcheck,
   volumen persistente `aws_floci_data` y puertos `4566`, `6479–6499` y
   `9400–9499`. Verificado con un smoke de S3 y DynamoDB.
+- `scripts/floci/` contiene `up`, `down`, `status`, `smoke` y `reset`; el smoke
+  crea y elimina recursos temporales de S3 y DynamoDB.
+- `.env.floci.example` documenta los flags locales. `.env.floci` está
+  gitignoreado.
+- `app/core/config.py` incorpora las feature flags con valores por defecto que
+  preservan el comportamiento actual (Chroma, Google Docs/Sheets, DuckDuckGo).
+  `validate_settings()` falla rápido si la combinación es inválida.
+- `app/providers/` define las interfaces (`interfaces.py`), los adaptadores
+  locales (`local.py`) y la fábrica por flags (`factory.py`). Los backends AWS
+  lanzan `ConfigurationError` hasta que se implementen en su fase.
 - `AWS_MIGRATION_PLAN.md` creado con el plan y las decisiones cerradas.
 
 ---

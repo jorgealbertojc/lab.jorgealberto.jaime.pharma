@@ -81,6 +81,30 @@ Servicios incluidos:
 - Chroma (vector store local con persistencia)
 - Redis (persistencia y caché)
 - Webdis (API HTTP para Redis)
+- `aws_floci` (emulador local de AWS para la migración)
+
+### Floci (migración AWS)
+
+El servicio `aws_floci` emula S3, DynamoDB, OpenSearch, ElastiCache, IAM,
+Secrets Manager, SSM y otros servicios en `http://localhost:4566`.
+
+```bash
+# Levantar Floci y esperar healthcheck
+./scripts/floci/up.sh
+
+# Ver estado y recursos
+./scripts/floci/status.sh
+
+# Smoke test de S3 + DynamoDB
+./scripts/floci/smoke.sh
+
+# Detener sin borrar datos
+./scripts/floci/down.sh
+```
+
+La configuración local de la migración está en `.env.floci.example`. Los
+valores por defecto conservan Chroma, Google Docs/Sheets y DuckDuckGo hasta
+que cada adaptador AWS se valide contra Floci.
 
 ---
 
@@ -133,7 +157,7 @@ uv run python -m app.entrypoints.cli --question "¿Qué es el ibuprofeno?"
 
 ```bash
 # Iniciar el servidor FastAPI
-uv run uvicorn src.entrypoints.api:app --host 0.0.0.0 --port 8000 --reload
+uv run uvicorn app.entrypoints.api:app --host 0.0.0.0 --port 8000 --reload
 ```
 
 **Endpoints disponibles:**
@@ -158,6 +182,9 @@ uv run python -m pytest tests/ -v
 # Tests unitarios
 uv run python -m pytest tests/unit/ -v
 
+# Tests de contrato de proveedores
+uv run python -m pytest tests/contract/ -v
+
 # Tests de integración
 uv run python -m pytest tests/integration/ -v
 ```
@@ -167,14 +194,17 @@ uv run python -m pytest tests/integration/ -v
 ## 📂 Estructura del proyecto
 
 ```
-src/
+app/
 ├── agent/          # Agente conversacional con LangGraph
-├── core/           # Configuración, modelos y excepciones
+├── core/           # Configuración, feature flags y excepciones
 ├── entrypoints/    # API REST y CLI
 ├── inventory/      # Cliente Google Sheets, caché, modelos
 ├── memory/         # Memoria conversacional (RAM/Redis)
+├── providers/      # Interfaces y adaptadores locales/AWS
 ├── rag/            # RAG: indexación, recuperación, embeddings
 └── tools/          # Herramientas: formateo, búsquedas, upsell
+
+scripts/floci/      # up, down, status, smoke, reset
 ```
 
 ---

@@ -1,6 +1,22 @@
+import re
 from pathlib import Path
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from app.core.enums import Environments, IndexMetric, LogLevels
+
+from app.core.enums import (
+    ComputeModes,
+    DocumentsBackends,
+    EmbeddingsProviders,
+    Environments,
+    IndexMetric,
+    InventoryBackends,
+    LLMProviders,
+    LogLevels,
+    ObservabilityBackends,
+    VectorBackends,
+    WebSearchBackends,
+)
+from app.core.exceptions import ConfigurationError
 
 
 class Settings(BaseSettings):
@@ -73,6 +89,163 @@ class Settings(BaseSettings):
     GOOGLE_APPLICATION_CREDENTIALS: str = ""  # Ruta al archivo JSON de la cuenta de servicio
     SPREADSHEET_ID: str = ""                  # ID del documento de Google Sheets
 
+    # ------------------------------------------------------------
+    # Migración AWS: entorno y feature flags
+    #
+    # Los valores por defecto conservan el comportamiento actual
+    # (Chroma, Google Docs/Sheets, DuckDuckGo) para que la app siga
+    # funcionando sin AWS. Los backends AWS se activan por bandera.
+    # ------------------------------------------------------------
+    APP_ENV: Environments = Environments.FLOCI
+    AWS_ENDPOINT_URL: str = ""              # vacío = AWS real; Floci = http://localhost:4566
+    AWS_DEFAULT_REGION: str = "us-east-1"
+    COMPUTE_MODE: ComputeModes = ComputeModes.LOCAL
+
+    LLM_PROVIDER: LLMProviders | None = None  # si es None se usa IA_MODEL_PROVIDER
+    LLM_BEDROCK_MODEL_ID: str = ""
+    EMBEDDINGS_PROVIDER: EmbeddingsProviders = EmbeddingsProviders.OLLAMA
+    EMBEDDINGS_BEDROCK_MODEL_ID: str = ""
+    BEDROCK_LOCAL_STUB: bool = False         # permite Bedrock contra el stub de Floci
+
+    VECTOR_BACKEND: VectorBackends = VectorBackends.CHROMA
+    OPENSEARCH_ENDPOINT: str = ""
+    OPENSEARCH_INDEX: str = "pharma_docs_nomic_768"
+
+    INVENTORY_BACKEND: InventoryBackends = InventoryBackends.GOOGLE_SHEETS
+    DYNAMODB_INVENTORY_TABLE: str = ""
+
+    DOCS_BACKEND: DocumentsBackends = DocumentsBackends.GOOGLE_DOCS
+    S3_DOCUMENTS_BUCKET: str = ""
+
+    WEB_SEARCH_BACKEND: WebSearchBackends = WebSearchBackends.DUCKDUCKGO
+    BEDROCK_KB_ID: str = ""
+
+    IAM_ENFORCEMENT: bool = False
+    OBSERVABILITY_BACKEND: ObservabilityBackends = ObservabilityBackends.LOCAL
+
+    ELASTICACHE_ENDPOINT: str = ""
+
+    # ------------------------------------------------------------
+    # Resolución de flags
+    # ------------------------------------------------------------
+    @property
+    def effective_llm_provider(self) -> str:
+        """Proveedor de LLM activo, con compatibilidad hacia IA_MODEL_PROVIDER."""
+        if self.LLM_PROVIDER is not None:
+            return self.LLM_PROVIDER.value
+        return (self.IA_MODEL_PROVIDER or "nvidia").strip().lower()
+
+    def embeddings_dimension(self) -> int | None:
+        """Dimensión esperada según el proveedor/modelo de embeddings."""
+        if self.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA:
+            # nomic-embed-text es el modelo local por defecto.
+            return 768
+        if self.EMBEDDINGS_PROVIDER == EmbeddingsProviders.BEDROCK:
+            model = (self.EMBEDDINGS_BEDROCK_MODEL_ID or "").lower()
+            if "cohere" in model:
+                return 1024
+            if "titan" in model or "v2" in model:
+                return 1024
+        return None
+
+    def index_dimension(self) -> int | None:
+        """Dimensión codificada en el nombre del índice (p. ej. *_768)."""
+        match = re.search(r"_(\d+)$", self.OPENSEARCH_INDEX or "")
+        return int(match.group(1)) if match else None
+
+    def backend_summary(self) -> dict[str, str]:
+        """Resumen de los backends activos, útil para logs de arranque."""
+        return {
+            "app_env": self.APP_ENV.value,
+            "compute_mode": self.COMPUTE_MODE.value,
+            "llm": self.effective_llm_provider,
+            "embeddings": self.EMBEDDINGS_PROVIDER.value,
+            "vector": self.VECTOR_BACKEND.value,
+            "inventory": self.INVENTORY_BACKEND.value,
+            "docs": self.DOCS_BACKEND.value,
+            "web_search": self.WEB_SEARCH_BACKEND.value,
+            "observability": self.OBSERVABILITY_BACKEND.value,
+            "aws_endpoint": self.AWS_ENDPOINT_URL or "AWS real",
+            "iam_enforcement": str(self.IAM_ENFORCEMENT).lower(),
+        }
+
+    def summary_line(self) -> str:
+        """Resumen legible de una sola línea para el arranque."""
+        values = self.backend_summary()
+        return " | ".join(f"{key}={value}" for key, value in values.items())
+
+    def validate_backends(self) -> list[str]:
+        """
+        Valida la combinación de feature flags.
+
+        Devuelve una lista de errores; una lista vacía indica configuración
+        válida. No lanza excepción para poder testearla de forma aislada.
+        """
+        errors: list[str] = []
+        llm = self.effective_llm_provider
+
+        if self.APP_ENV == Environments.FLOCI and llm == "bedrock" and not self.BEDROCK_LOCAL_STUB:
+            errors.append(
+                "APP_ENV=floci con LLM_PROVIDER=bedrock requiere "
+                "BEDROCK_LOCAL_STUB=true (Floci solo emula Bedrock Runtime)."
+            )
+
+        if self.VECTOR_BACKEND == VectorBackends.OPENSEARCH:
+            if not self.OPENSEARCH_ENDPOINT:
+                errors.append(
+                    "VECTOR_BACKEND=opensearch requiere OPENSEARCH_ENDPOINT."
+                )
+            if not self.OPENSEARCH_INDEX:
+                errors.append(
+                    "VECTOR_BACKEND=opensearch requiere OPENSEARCH_INDEX."
+                )
+
+        if self.WEB_SEARCH_BACKEND == WebSearchBackends.BEDROCK_KB and not self.BEDROCK_KB_ID:
+            errors.append(
+                "WEB_SEARCH_BACKEND=bedrock_kb requiere BEDROCK_KB_ID."
+            )
+
+        index_dim = self.index_dimension()
+        embeddings_dim = self.embeddings_dimension()
+        if (
+            self.VECTOR_BACKEND == VectorBackends.OPENSEARCH
+            and index_dim is not None
+            and embeddings_dim is not None
+            and index_dim != embeddings_dim
+        ):
+            errors.append(
+                f"La dimensión del índice ({index_dim}) no coincide con la de "
+                f"los embeddings ({embeddings_dim}). "
+                f"Índice: {self.OPENSEARCH_INDEX}."
+            )
+
+        if self.APP_ENV == Environments.STAGING:
+            if llm == "bedrock" and not self.LLM_BEDROCK_MODEL_ID:
+                errors.append(
+                    "APP_ENV=staging con LLM_PROVIDER=bedrock requiere "
+                    "LLM_BEDROCK_MODEL_ID."
+                )
+            if (
+                self.EMBEDDINGS_PROVIDER == EmbeddingsProviders.BEDROCK
+                and not self.EMBEDDINGS_BEDROCK_MODEL_ID
+            ):
+                errors.append(
+                    "APP_ENV=staging con EMBEDDINGS_PROVIDER=bedrock requiere "
+                    "EMBEDDINGS_BEDROCK_MODEL_ID."
+                )
+            if self.INVENTORY_BACKEND == InventoryBackends.DYNAMODB and not self.DYNAMODB_INVENTORY_TABLE:
+                errors.append(
+                    "APP_ENV=staging con INVENTORY_BACKEND=dynamodb requiere "
+                    "DYNAMODB_INVENTORY_TABLE."
+                )
+            if self.DOCS_BACKEND == DocumentsBackends.S3 and not self.S3_DOCUMENTS_BUCKET:
+                errors.append(
+                    "APP_ENV=staging con DOCS_BACKEND=s3 requiere "
+                    "S3_DOCUMENTS_BUCKET."
+                )
+
+        return errors
+
     @classmethod
     def from_env_file(cls, env_file: Path | None = None) -> "Settings":
         """
@@ -98,3 +271,23 @@ class Settings(BaseSettings):
 
 # Instancia global por defecto (carga el .env de la raíz del proyecto)
 settings = Settings()
+
+
+def validate_settings(config: Settings | None = None) -> Settings:
+    """
+    Valida la configuración de backends al arrancar.
+
+    Raises:
+        ConfigurationError: si la combinación de flags es inválida.
+
+    Returns:
+        La instancia validada, para encadenar en los entrypoints.
+    """
+    config = config or settings
+    errors = config.validate_backends()
+    if errors:
+        raise ConfigurationError(
+            "Configuración de backends inválida",
+            details=" | ".join(errors),
+        )
+    return config

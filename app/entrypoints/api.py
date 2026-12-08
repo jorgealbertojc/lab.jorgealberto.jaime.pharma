@@ -14,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.core.config import settings
+from app.core.config import settings, validate_settings
 from app.core.exceptions import AppException, AgentError
 from app.core.models import QueryRequest, AgentResponse, ErrorResponse
 from app.agent.executor import AgentExecutor
@@ -51,8 +51,10 @@ async def lifespan(app: FastAPI):
     """
     Configura el ciclo de vida de la aplicación.
     """
-    # Inicializar el agente al arrancar
+    # Validar feature flags antes de inicializar dependencias
     logger.info("Iniciando API del agente farmacéutico...")
+    validate_settings()
+    logger.info(f"Backends activos: {settings.summary_line()}")
     executor = get_executor()
     logger.info("AgentExecutor inicializado correctamente.")
     yield

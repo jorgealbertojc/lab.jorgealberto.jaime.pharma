@@ -10,6 +10,7 @@ __pycache__/
 
 # environment variables referencies
 .env
+.env.floci
 
 # ides
 .vscode

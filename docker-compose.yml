@@ -101,6 +101,35 @@ services:
       - CHROMA_HOST=0.0.0.0
       - CHROMA_PORT=8000
 
+  # ============================================================
+  # 6. Floci (emulador local de AWS para la migración)
+  # ============================================================
+  aws_floci:
+    image: floci/floci:latest
+    container_name: lab-aws-floci
+    restart: unless-stopped
+    ports:
+      - "4566:4566"              # API AWS
+      - "6479-6499:6479-6499"    # proxy ElastiCache
+      - "9400-9499:9400-9499"    # OpenSearch real
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - aws_floci_data:/app/data
+    environment:
+      - FLOCI_STORAGE_MODE=persistent
+      - FLOCI_DEFAULT_REGION=us-east-1
+      - FLOCI_SERVICES_ELASTICACHE_PROXY_BASE_PORT=6479
+      - FLOCI_SERVICES_ELASTICACHE_PROXY_MAX_PORT=6499
+      - FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED=false
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4566; printf 'GET /_floci/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; read -r status <&3; [[ \"$$status\" == *200* ]]"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - pharma-net
+
 # ============================================================
 # Volúmenes persistentes
 # ============================================================
@@ -108,6 +137,7 @@ volumes:
   ollama_data:
   redis_data:
   chroma_data:
+  aws_floci_data:
 
 # ============================================================
 # Red interna para comunicación entre servicios

@@ -308,7 +308,7 @@ services:
       FLOCI_SERVICES_ELASTICACHE_PROXY_MAX_PORT: "6499"
       FLOCI_SERVICES_IAM_ENFORCEMENT_ENABLED: "false"
     healthcheck:
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4566 && printf 'GET /_floci/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && grep -q '200' <&3"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/4566; printf 'GET /_floci/health HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3; read -r status <&3; [[ \"$$status\" == *200* ]]"]
       interval: 5s
       timeout: 3s
       retries: 20

@@ -43,6 +43,9 @@ local con **Floci**.
 - `.env` existe en local con la `NVIDIA_API_KEY` real y está gitignoreado.
 - `docker-compose.yml` conserva un servicio **Pinecone residual** que ya no se
   usa; su limpieza está planificada.
+- `docker-compose.yml` incluye el servicio **`aws_floci`** con healthcheck,
+  volumen persistente `aws_floci_data` y puertos `4566`, `6479–6499` y
+  `9400–9499`. Verificado con un smoke de S3 y DynamoDB.
 - `AWS_MIGRATION_PLAN.md` creado con el plan y las decisiones cerradas.
 
 ---

@@ -13,10 +13,12 @@ from .format_response import ResponseFormatter
 from .search_inventory import SearchInventory
 from .search_docs import SearchDocs
 from .suggest_upsell import SuggestUpsell
+from .web_search import WebSearch
 
 __all__ = [
     "ResponseFormatter",
     "SearchInventory",
     "SearchDocs",
     "SuggestUpsell",
+    "WebSearch",
 ]

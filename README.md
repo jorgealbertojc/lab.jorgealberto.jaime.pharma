@@ -9,11 +9,11 @@
 | Módulo | Descripción |
 |--------|-------------|
 | **Core** | Configuración centralizada (`pydantic-settings`), modelos de datos y jerarquía de excepciones personalizadas. |
-| **RAG** | Indexación y recuperación de documentos (`Pinecone`, `Ollama` embeddings) con soporte para búsqueda por similitud, MMR y umbral de puntuación. |
+| **RAG** | Indexación y recuperación en `Chroma` con embeddings de `Ollama` (similitud, MMR y umbral de relevancia). |
 | **Inventory** | Cliente para Google Sheets, caché en Redis, modelos Pydantic y orquestador de actualizaciones. |
 | **Memory** | Memoria conversacional en RAM y persistente (Redis) con límites de mensajes y tokens. |
-| **Tools** | Conjunto de herramientas: formateo de respuestas, búsqueda en inventario, búsqueda en documentos (RAG) y sugerencias de upsell. |
-| **Agent** | Agente conversacional con LangGraph: nodos para RAG, inventario, upsell y generación de respuesta, con memoria persistente. |
+| **Tools** | Herramientas de formateo, inventario, búsqueda documental, Google Docs y búsqueda en Internet. |
+| **Agent** | Agente LangGraph con cascada de conocimiento: Vector DB → Google Docs → Internet. |
 | **Entrypoints** | API REST con FastAPI y CLI interactivo. |
 
 ---
@@ -36,18 +36,22 @@ uv sync
 Crea un archivo `.env` en la raíz del proyecto con las siguientes variables:
 
 ```env
-# Ollama
+# Modelo (NVIDIA NIM / Nemotron)
+IA_MODEL_PROVIDER=nvidia
+IA_MODEL_AGENT_NAME=nvidia/nemotron-3.5-lightning-30b-a3b
+NVIDIA_API_KEY=tu_api_key_de_build.nvidia.com
+IA_MODEL_TEMPERATURE=0.0
+IA_MODEL_TIMEOUT=60
+IA_MODEL_MAX_TOKENS=8192
+
+# Embeddings (Ollama local)
 IA_MODEL_HOST=http://localhost:11434
 IA_MODEL_EMBEDDED_NAME=nomic-embed-text
-IA_MODEL_AGENT_NAME=llama3.2
-IA_MODEL_TEMPERATURE=0.0
 
-# Pinecone (local)
-PINECONE_HOST=http://localhost:5081
-PINECONE_INDEX_NAME=rag-lab
-PINECONE_INDEX_DIMENSIONS=768
-PINECONE_INDEX_METRIC=cosine
-PINECONE_API_KEY=pclocal
+# Chroma
+CHROMA_HOST=localhost
+CHROMA_PORT=8000
+CHROMA_COLLECTION_NAME=pharma_docs
 
 # Redis
 REDIS_HOST=localhost
@@ -73,10 +77,41 @@ docker-compose ps
 ```
 
 Servicios incluidos:
-- Ollama (servidor de modelos LLM)
-- Pinecone (índice vectorial local)
+- Ollama (servidor de modelos LLM y embeddings)
+- Chroma (vector store local con persistencia)
 - Redis (persistencia y caché)
 - Webdis (API HTTP para Redis)
+
+---
+
+## 🔎 Cascada de conocimiento
+
+El agente intenta responder cada pregunta en este orden:
+
+1. **Vector DB (Chroma)**: busca en los documentos internos indexados y exige
+   un umbral mínimo de relevancia y coincidencia léxica.
+2. **Google Docs**: busca en los documentos de Google Drive configurados.
+   Si no hay credenciales, carpeta o coincidencias, continúa.
+3. **Internet**: busca en la web con DuckDuckGo, aceptando únicamente fuentes
+   médicas y sanitarias confiables (agencias reguladoras, organismos de salud,
+   revistas científicas, hospitales y enciclopedias médicas). Se descartan blogs,
+   foros, redes sociales y páginas personales. Si hay conexión pero no resultados
+   verificables, el LLM responde con conocimiento general y sin inventar citas.
+
+Cuando la respuesta proviene de Internet, el prompt obliga a incluir una sección
+**"Fuentes consultadas"** con el título y la URL exacta de cada fuente usada.
+Solo se responde que **no hay información** cuando ninguna capa aporta contexto
+**y además no hay acceso a Internet**.
+
+Variables relevantes en `.env`:
+
+```env
+RAG_RELEVANCE_THRESHOLD=0.3
+GOOGLE_DRIVE_FOLDER_ID=
+WEB_SEARCH_MAX_RESULTS=5
+WEB_SEARCH_TIMEOUT=8
+WEB_SEARCH_MEDICAL_ONLY=true
+```
 
 ---
 
@@ -85,13 +120,13 @@ Servicios incluidos:
 ### CLI interactivo
 
 ```bash
-uv run python -m src.entrypoints.cli
+uv run python -m app.entrypoints.cli
 ```
 
 ### CLI con pregunta única
 
 ```bash
-uv run python -m src.entrypoints.cli --question "¿Qué es el ibuprofeno?"
+uv run python -m app.entrypoints.cli --question "¿Qué es el ibuprofeno?"
 ```
 
 ### API REST

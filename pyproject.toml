@@ -5,12 +5,16 @@ description = "AI-powered pharmacy assistant"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "chromadb>=1.5.9",
+    "ddgs>=9.16.1",
     "fastapi>=0.141.1",
     "google-auth>=2.57.0",
     "gspread>=6.2.1",
     "langchain-anthropic>=1.5.4",
+    "langchain-chroma>=1.2.0",
     "langchain-community>=0.4.2",
     "langchain-core>=1.6.0",
+    "langchain-nvidia-ai-endpoints>=1.5.0",
     "langchain-ollama>=1.1.0",
     "langchain-openai>=1.4.2",
     "langchain-pinecone>=0.2.13",

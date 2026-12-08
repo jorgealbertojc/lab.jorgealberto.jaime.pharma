@@ -178,6 +178,7 @@ async def query(request: QueryRequest) -> AgentResponse:
         executor.state["final_answer"] = None
         executor.state["error"] = None
         executor.state["context"] = None
+        executor.state["source"] = None
         executor.state["inventory_results"] = None
         executor.state["suggestions"] = None
         executor.state["next_step"] = None

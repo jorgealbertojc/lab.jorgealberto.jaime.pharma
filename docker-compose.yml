@@ -86,14 +86,28 @@ services:
     networks:
       - pharma-net
 
+  # ============================================================
+  # 5. Chroma (vector store local con persistencia)
+  # ============================================================
+  chroma:
+    image: chromadb/chroma:latest
+    container_name: lab-chroma
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    volumes:
+      - chroma_data:/data/chroma
+    environment:
+      - CHROMA_HOST=0.0.0.0
+      - CHROMA_PORT=8000
+
 # ============================================================
 # Volúmenes persistentes
 # ============================================================
 volumes:
   ollama_data:
-    driver: local
   redis_data:
-    driver: local
+  chroma_data:
 
 # ============================================================
 # Red interna para comunicación entre servicios

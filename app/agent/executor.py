@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.rag.retriever import Retriever
 from app.rag.enums import SearchType
 from app.inventory.client import InventoryClient
+from app.inventory.schema import Inventario
 from app.agent.state import AgentState, create_initial_state, add_message_to_state
 from app.agent.nodes import AgentNodes
 from app.tools import ResponseFormatter
@@ -32,8 +33,14 @@ class AgentExecutor:
         retriever = Retriever(k=3, search_type=SearchType.SIMILARITY, settings=settings)
 
         logger.info("Obteniendo inventario desde Google Sheets...")
-        client = InventoryClient(sheet_name="INV-TI.RE")
-        inventory = client.fetch_inventory()
+        try:
+            client = InventoryClient(sheet_name="INV-TI.RE")
+            inventory = client.fetch_inventory()
+        except Exception as e:
+            # El inventario es opcional: si no hay credenciales o falla la
+            # conexión, el agente sigue funcionando solo con RAG.
+            logger.warning(f"Inventario no disponible, se continúa sin él: {e}")
+            inventory = Inventario(medicamentos=[], ultima_actualizacion=None)
 
         # 2. Crear instancia de AgentNodes
         self.nodes = AgentNodes(retriever=retriever, inventory=inventory)
@@ -50,14 +57,7 @@ class AgentExecutor:
         workflow.add_edge("retrieve_docs", "search_inventory")
         workflow.add_edge("search_inventory", "suggest_upsell")
         workflow.add_edge("suggest_upsell", "generate_response")
-        workflow.add_conditional_edges(
-            "generate_response",
-            self.nodes.should_continue,
-            {
-                "continue": "retrieve_docs",
-                "finish": END,
-            }
-        )
+        workflow.add_edge("generate_response", END)
 
         self.graph = workflow.compile()
         self.state = None
@@ -85,11 +85,21 @@ class AgentExecutor:
                 logger.error(f"Error inesperado: {e}")
                 print(f"❌ Ocurrió un error: {e}")
 
-    def _process_question(self, question: str) -> None:
-        """Procesa una pregunta del usuario a través del grafo."""
+    def _process_question(self, question: str, print_output: bool = True) -> str | None:
+        """
+        Procesa una pregunta del usuario a través del grafo.
+
+        Args:
+            question: Pregunta del usuario.
+            print_output: Si es True, imprime la respuesta (modo interactivo).
+                El CLI de consulta única lo desactiva para imprimir una sola vez.
+
+        Returns:
+            La respuesta final, o None si no se pudo generar.
+        """
 
         if not question or not question.strip():
-            return
+            return None
 
         if self.state is None:
             self.state = create_initial_state("")
@@ -99,6 +109,7 @@ class AgentExecutor:
         self.state["final_answer"] = None
         self.state["error"] = None
         self.state["context"] = None
+        self.state["source"] = None
         self.state["inventory_results"] = None
         self.state["suggestions"] = None
         self.state["next_step"] = None
@@ -109,13 +120,17 @@ class AgentExecutor:
 
         final_answer = result_state.get("final_answer")
         if final_answer:
-            print("\n🤖 Asistente:")
-            print(final_answer)
-            print()
+            if print_output:
+                print("\n🤖 Asistente:")
+                print(final_answer)
+                print()
             self.state = add_message_to_state(self.state, AIMessage(content=final_answer))
-        else:
-            error = result_state.get("error")
+            return final_answer
+
+        error = result_state.get("error")
+        if print_output:
             print(f"\n❌ Error: {error}" if error else "\n⚠️ No se pudo generar una respuesta.")
+        return None
 
 
 if __name__ == "__main__":

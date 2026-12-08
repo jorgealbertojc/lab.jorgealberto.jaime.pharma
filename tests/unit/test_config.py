@@ -36,8 +36,8 @@ class TestConfig:
         assert settings.AGENT_LOG_LEVEL == LogLevels.INFO
         assert settings.AGENT_NAME == "pharma-assistant"
         assert settings.IA_MODEL_HOST == "localhost"
-        assert settings.IA_MODEL_EMBEDDED_NAME == "gpt4o-mini"
-        assert settings.IA_MODEL_AGENT_NAME == "gpt4o-mini"
+        assert settings.IA_MODEL_EMBEDDED_NAME == "nomic-embed-text"
+        assert settings.IA_MODEL_AGENT_NAME == "nvidia/nemotron-3.5-lightning-30b-a3b"
         assert settings.IA_MODEL_API_KEY == ""
         assert settings.IA_MODEL_TEMPERATURE == 0.0
         assert settings.PINECONE_HOST == "localhost"

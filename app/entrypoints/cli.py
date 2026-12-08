@@ -34,12 +34,13 @@ def run_single_query(question: str) -> None:
         question: Pregunta del usuario.
     """
     executor = AgentExecutor()
-    # Procesar la pregunta directamente (reutiliza la lógica interna)
+    # El executor procesa la pregunta sin imprimir; el CLI imprime una sola vez.
     try:
-        executor._process_question(question)
-        final_answer = executor.state.get("final_answer") if executor.state else None
+        final_answer = executor._process_question(question, print_output=False)
         if final_answer:
+            print("\n🤖 Asistente:")
             print(final_answer)
+            print()
         else:
             error = executor.state.get("error") if executor.state else None
             if error:

@@ -30,6 +30,7 @@ class AgentState(TypedDict):
     messages: Annotated[List[BaseMessage], operator.add]
     question: str
     context: Optional[str]
+    source: Optional[str]
     inventory_results: Optional[List[Dict[str, Any]]]
     suggestions: Optional[str]
     final_answer: Optional[str]
@@ -56,6 +57,7 @@ def create_initial_state(
         messages=messages or [],
         question=question,
         context=None,
+        source=None,
         inventory_results=None,
         suggestions=None,
         final_answer=None,

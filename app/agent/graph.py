@@ -31,15 +31,7 @@ def build_agent_graph(nodes: AgentNodes) -> StateGraph:
     workflow.add_edge("retrieve_docs", "search_inventory")
     workflow.add_edge("search_inventory", "suggest_upsell")
     workflow.add_edge("suggest_upsell", "generate_response")
-
-    workflow.add_conditional_edges(
-        "generate_response",
-        nodes.should_continue,
-        {
-            "continue": "retrieve_docs",
-            "finish": END,
-        },
-    )
+    workflow.add_edge("generate_response", END)
 
     memory = MemorySaver()
     return workflow.compile(checkpointer=memory)

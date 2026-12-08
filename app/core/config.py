@@ -23,10 +23,16 @@ class Settings(BaseSettings):
     # Ollama / Modelos
     # ------------------------------------------------------------
     IA_MODEL_HOST: str = "localhost"
-    IA_MODEL_EMBEDDED_NAME: str = "gpt4o-mini"
-    IA_MODEL_AGENT_NAME: str = "gpt4o-mini"
+    IA_MODEL_EMBEDDED_NAME: str = "nomic-embed-text"
+    IA_MODEL_PROVIDER: str = "nvidia"       # "nvidia" (API) | "ollama" (local)
+    IA_MODEL_AGENT_NAME: str = "nvidia/nemotron-3.5-lightning-30b-a3b"
+    IA_MODEL_BASE_URL: str = ""             # vacío = endpoint oficial de NVIDIA
+    NVIDIA_API_KEY: str = ""                # API key de build.nvidia.com
     IA_MODEL_API_KEY: str = ""              # Ollama no requiere, pero se deja por compatibilidad
     IA_MODEL_TEMPERATURE: float = 0.0
+    IA_MODEL_TIMEOUT: int = 60              # segundos máximos por llamada al LLM
+    IA_MODEL_MAX_TOKENS: int = 8192         # límite de tokens (incluye razonamiento del modelo)
+    IA_MODEL_FALLBACK_NAME: str = ""        # Modelo local a usar si el configurado no está disponible
 
     # ------------------------------------------------------------
     # Pinecone
@@ -44,6 +50,22 @@ class Settings(BaseSettings):
     REDIS_PORT: int = 6379
     REDIS_DB_INDEX: int = 0
     REDIS_TTL_SECONDS: int | None = None    # None = sin expiración
+
+    # Chroma vector store
+    CHROMA_HOST: str = "localhost"
+    CHROMA_PORT: int = 8000
+    CHROMA_PERSIST_DIR: str = "chroma_data"
+    CHROMA_COLLECTION_NAME: str = "default"
+
+    # ------------------------------------------------------------
+    # Cascada de conocimiento: Vector DB -> Google Docs -> Internet
+    # ------------------------------------------------------------
+    RAG_RELEVANCE_THRESHOLD: float = 0.3
+    GOOGLE_DRIVE_FOLDER_ID: str = ""
+    GOOGLE_DOCS_MAX_RESULTS: int = 5
+    WEB_SEARCH_MAX_RESULTS: int = 5
+    WEB_SEARCH_TIMEOUT: int = 8
+    WEB_SEARCH_MEDICAL_ONLY: bool = True
 
     # ------------------------------------------------------------
     # Google Sheets (Inventario)

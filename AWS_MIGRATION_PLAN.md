@@ -296,8 +296,8 @@ services:
     container_name: lab-aws-floci
     ports:
       - "4566:4566"              # API AWS
-      - "6479-6499:6479-6499"    # proxy ElastiCache
-      - "9400-9499:9400-9499"    # OpenSearch real
+      - "6479-6499:6479-6499"    # proxies de ElastiCache (puerto fijo)
+      # OpenSearch se publica dinámicamente en 9400-9499.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - aws_floci_data:/app/data
@@ -319,6 +319,12 @@ services:
 
 > El socket de Docker es obligatorio para OpenSearch, ElastiCache, ECS y
 > Lambda. Sin él, esos servicios no levantan contenedores reales.
+
+> ElastiCache usa un proxy con puerto fijo (`6479-6499`), por eso sí se mapea.
+> **No publicar `9400-9499`:** Floci comprueba los puertos del host antes de
+> asignar uno; si el rango completo está mapeado por Compose, no encuentra
+> ninguno libre y devuelve `No free port available in range ...`. Floci publica
+> el puerto elegido en el contenedor de OpenSearch que crea.
 
 > La app se ejecuta en el host durante esta fase, así que no se define
 > `FLOCI_HOSTNAME`. Si más adelante se containeriza, habrá que apuntarlo al
@@ -356,10 +362,14 @@ scripts/floci/
                  # replication group ElastiCache, secretos y parámetros SSM
   smoke.sh       # valida S3, DynamoDB, OpenSearch, ElastiCache y la app
   status.sh      # muestra recursos y endpoints
+
+# Carga de documentos
+scripts/upload_documents.py   # sube documents/ a S3 con checksums SHA-256
 ```
 
 `bootstrap.sh` debe ser **idempotente**: se puede ejecutar varias veces sin
-romper recursos existentes.
+romper recursos existentes. `upload_documents.py` también lo es: omite los
+archivos cuyo SHA-256 ya coincide con el metadato de S3.
 
 ### 7.4. Terraform apuntando a Floci
 
@@ -460,8 +470,9 @@ provider "aws" {
 proveedores locales.
 
 **Estado:** interfaces, adaptadores locales, fábrica por flags y validación al
-arranque implementados (`app/providers/`, `app/core/config.py`). Los adaptadores
-AWS lanzan `ConfigurationError` hasta su fase.
+arranque implementados (`app/providers/`, `app/core/config.py`). El adaptador
+S3 ya está disponible; el resto de adaptadores AWS lanzan `ConfigurationError`
+hasta su fase.
 
 > Hasta la Fase 5, `VECTOR_BACKEND` tiene como valor por defecto `chroma` para
 > no romper el entorno local. El default pasa a `opensearch` cuando el adaptador
@@ -478,6 +489,11 @@ AWS lanzan `ConfigurationError` hasta su fase.
 
 **Tests:** subir documento → evento → indexado → recuperación; actualización y
 borrado; idempotencia del worker.
+
+**Estado parcial:** bucket versionado y cifrado creado por `bootstrap.sh`;
+`S3DocumentRepository` implementado y probado contra Floci; `documents/`
+subido con checksums. Pendientes: pipeline SQS/worker, eliminación de Google
+Docs y reindexación automática.
 
 ### Fase 4 — Inventario en DynamoDB
 

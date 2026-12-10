@@ -5,7 +5,7 @@ Es el único punto donde se decide qué adaptador usar. Los módulos de dominio
 (agente, RAG, inventario) dependen de las interfaces de `interfaces.py`, no de
 las implementaciones concretas.
 
-En esta fase solo existen adaptadores locales. Los backends AWS lanzan
+Los adaptadores locales y el de S3 ya existen. El resto de backends AWS lanza
 `ConfigurationError` hasta que se implementen en su fase correspondiente.
 """
 
@@ -34,6 +34,7 @@ from app.providers.local import (
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
 )
+from app.providers.s3_documents import S3DocumentRepository
 
 _PENDING = "El adaptador {backend} todavía no está implementado; ver AWS_MIGRATION_PLAN.md."
 
@@ -101,9 +102,7 @@ def get_document_repository(config=None) -> DocumentRepository:
     if config.DOCS_BACKEND == DocumentsBackends.GOOGLE_DOCS:
         return GoogleDocsDocumentRepository(config)
     if config.DOCS_BACKEND == DocumentsBackends.S3:
-        raise ConfigurationError(
-            _PENDING.format(backend="S3 document repository (fase 3)")
-        )
+        return S3DocumentRepository(settings=config)
     if config.DOCS_BACKEND == DocumentsBackends.NONE:
         return _EmptyDocumentRepository()
     raise ConfigurationError(

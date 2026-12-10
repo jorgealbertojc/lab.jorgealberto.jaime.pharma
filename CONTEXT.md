@@ -5,7 +5,7 @@
 > ver `AGENTS.md`. Para el plan detallado de migración, ver
 > `AWS_MIGRATION_PLAN.md`.
 >
-> Última actualización: 2026-12-08.
+> Última actualización: 2026-12-10.
 
 ---
 
@@ -35,7 +35,7 @@ local con **Floci**.
   `feature/aws-migration`.
 - Servicios Docker del asistente **detenidos**; los volúmenes se conservaron.
 - Floci (`aws_floci`) está levantado y **healthy**.
-- Última ejecución conocida de tests: **110 passed** (`tests/unit` +
+- Última ejecución conocida de tests: **122 passed** (`tests/unit` +
   `tests/contract`).
 - `documents/libro_farmacia_utf8.txt` indexado en Chroma, colección
   `pharma_docs`, **109 fragmentos**.
@@ -46,18 +46,33 @@ local con **Floci**.
 - `docker-compose.yml` conserva un servicio **Pinecone residual** que ya no se
   usa; su limpieza está planificada.
 - `docker-compose.yml` incluye el servicio **`aws_floci`** con healthcheck,
-  volumen persistente `aws_floci_data` y puertos `4566`, `6479–6499` y
-  `9400–9499`. Verificado con un smoke de S3 y DynamoDB.
-- `scripts/floci/` contiene `up`, `down`, `status`, `smoke` y `reset`; el smoke
-  crea y elimina recursos temporales de S3 y DynamoDB.
+  volumen persistente `aws_floci_data` y el puerto `4566`. OpenSearch y
+  ElastiCache se publican dinámicamente: no se mapean los rangos completos
+  porque Floci no encontraría puertos libres. Verificado con un smoke de S3 y
+  DynamoDB.
+- `scripts/floci/` contiene `up`, `down`, `status`, `smoke`, `reset` y
+  `bootstrap`; el smoke crea y elimina recursos temporales de S3 y DynamoDB.
+  `bootstrap.sh` crea de forma idempotente bucket S3 versionado, tabla
+  DynamoDB, dominio OpenSearch, replication group ElastiCache, parámetros SSM
+  y un secreto placeholder.
+- Recursos Floci verificados: bucket `pharma-docs`, tabla `pharma-inventory`,
+  dominio OpenSearch `pharma-docs` y replication group `pharma-cache`.
+- `app/providers/s3_documents.py` implementa `S3DocumentRepository` (listar,
+  leer, subir con SHA-256, borrar y buscar por términos). `DOCS_BACKEND=s3`
+  activa el adaptador.
+- `scripts/upload_documents.py` migra `documents/` a S3 de forma idempotente,
+  comparando el SHA-256 de los metadatos. Probado contra Floci.
+- `documents/libro_farmacia_utf8.txt` está subido a
+  `s3://pharma-docs/corpus/` en Floci.
 - `.env.floci.example` documenta los flags locales. `.env.floci` está
   gitignoreado.
 - `app/core/config.py` incorpora las feature flags con valores por defecto que
   preservan el comportamiento actual (Chroma, Google Docs/Sheets, DuckDuckGo).
   `validate_settings()` falla rápido si la combinación es inválida.
 - `app/providers/` define las interfaces (`interfaces.py`), los adaptadores
-  locales (`local.py`) y la fábrica por flags (`factory.py`). Los backends AWS
-  lanzan `ConfigurationError` hasta que se implementen en su fase.
+  locales (`local.py`), el adaptador S3 (`s3_documents.py`) y la fábrica por
+  flags (`factory.py`). El resto de backends AWS lanzan `ConfigurationError`
+  hasta que se implementen en su fase.
 - `AWS_MIGRATION_PLAN.md` creado con el plan y las decisiones cerradas.
 
 ---

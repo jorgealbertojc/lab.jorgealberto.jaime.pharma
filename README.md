@@ -95,8 +95,14 @@ Secrets Manager, SSM y otros servicios en `http://localhost:4566`.
 # Ver estado y recursos
 ./scripts/floci/status.sh
 
+# Crear recursos base (bucket, tabla, dominio, caché, SSM)
+./scripts/floci/bootstrap.sh
+
 # Smoke test de S3 + DynamoDB
 ./scripts/floci/smoke.sh
+
+# Subir los documentos locales a S3 (idempotente)
+uv run python scripts/upload_documents.py
 
 # Detener sin borrar datos
 ./scripts/floci/down.sh
@@ -204,7 +210,8 @@ app/
 ├── rag/            # RAG: indexación, recuperación, embeddings
 └── tools/          # Herramientas: formateo, búsquedas, upsell
 
-scripts/floci/      # up, down, status, smoke, reset
+scripts/floci/      # up, down, status, smoke, reset, bootstrap
+scripts/upload_documents.py  # carga idempotente de documents/ a S3
 ```
 
 ---

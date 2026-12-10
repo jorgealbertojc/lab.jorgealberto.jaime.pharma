@@ -5,6 +5,7 @@ description = "AI-powered pharmacy assistant"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "boto3>=1.44.21",
     "chromadb>=1.5.9",
     "ddgs>=9.16.1",
     "fastapi>=0.141.1",
@@ -31,6 +32,9 @@ dependencies = [
 
 [tool.pytest.ini_options]
 pythonpath = ["."]
+markers = [
+    "integration: requiere servicios locales como Floci o Redis",
+]
 
 [tool.uv.workspace]
 members = ["."]

@@ -110,8 +110,9 @@ services:
     restart: unless-stopped
     ports:
       - "4566:4566"              # API AWS
-      - "6479-6499:6479-6499"    # proxy ElastiCache
-      - "9400-9499:9400-9499"    # OpenSearch real
+      - "6479-6499:6479-6499"    # proxies de ElastiCache (puerto fijo)
+      # OpenSearch se publica dinámicamente en 9400-9499. No mapear ese
+      # rango aquí: Floci no encontraría puertos libres.
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - aws_floci_data:/app/data

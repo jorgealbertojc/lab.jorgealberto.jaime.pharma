@@ -46,6 +46,7 @@ from app.providers.local import (
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
 )
+from app.providers.s3_documents import S3DocumentRepository
 
 
 def _settings(**overrides) -> Settings:
@@ -88,6 +89,23 @@ class FakeDocsRetriever:
     def search_as_context(self, query):
         self.queries.append(query)
         return "contexto"
+
+
+class FakeS3Paginator:
+    def paginate(self, Bucket, Prefix=""):
+        yield {"Contents": [{"Key": "guia.txt"}]}
+
+
+class FakeS3Client:
+    def get_paginator(self, name):
+        return FakeS3Paginator()
+
+    def get_object(self, Bucket, Key):
+        class Body:
+            def read(self, amount=-1):
+                return b"Guia de ibuprofeno"
+
+        return {"Body": Body()}
 
 
 class FakeWebSearch:
@@ -146,6 +164,16 @@ def test_google_docs_document_repository_contract_delegates():
     assert fake.queries == ["dosis"]
 
 
+def test_s3_document_repository_contract():
+    repo = S3DocumentRepository(
+        settings=_settings(S3_DOCUMENTS_BUCKET="pharma-docs"),
+        client=FakeS3Client(),
+    )
+
+    assert isinstance(repo, DocumentRepository)
+    assert "Guia de ibuprofeno" in repo.search_as_context("ibuprofeno")
+
+
 def test_duckduckgo_web_search_provider_contract_delegates():
     fake = FakeWebSearch()
     provider = DuckDuckGoWebSearchProvider(search=fake)
@@ -172,6 +200,18 @@ def test_factory_respects_local_flags():
     assert isinstance(get_inventory_repository(config), InventoryRepository)
     assert isinstance(get_document_repository(config), DocumentRepository)
     assert isinstance(get_web_search_provider(config), WebSearchProvider)
+
+
+def test_factory_selects_s3_document_repository():
+    config = _settings(
+        DOCS_BACKEND=DocumentsBackends.S3,
+        S3_DOCUMENTS_BUCKET="pharma-docs",
+    )
+
+    repo = get_document_repository(config)
+
+    assert isinstance(repo, S3DocumentRepository)
+    assert isinstance(repo, DocumentRepository)
 
 
 def test_factory_rejects_pending_aws_backends():

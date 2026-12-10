@@ -1,6 +1,7 @@
 import re
 from pathlib import Path
 
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.enums import (
@@ -99,6 +100,8 @@ class Settings(BaseSettings):
     APP_ENV: Environments = Environments.FLOCI
     AWS_ENDPOINT_URL: str = ""              # vacío = AWS real; Floci = http://localhost:4566
     AWS_DEFAULT_REGION: str = "us-east-1"
+    AWS_ACCESS_KEY_ID: str = ""             # credenciales dummy en Floci
+    AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
     COMPUTE_MODE: ComputeModes = ComputeModes.LOCAL
 
     LLM_PROVIDER: LLMProviders | None = None  # si es None se usa IA_MODEL_PROVIDER
@@ -110,12 +113,16 @@ class Settings(BaseSettings):
     VECTOR_BACKEND: VectorBackends = VectorBackends.CHROMA
     OPENSEARCH_ENDPOINT: str = ""
     OPENSEARCH_INDEX: str = "pharma_docs_nomic_768"
+    OPENSEARCH_DOMAIN: str = "pharma-docs"
 
     INVENTORY_BACKEND: InventoryBackends = InventoryBackends.GOOGLE_SHEETS
     DYNAMODB_INVENTORY_TABLE: str = ""
 
     DOCS_BACKEND: DocumentsBackends = DocumentsBackends.GOOGLE_DOCS
     S3_DOCUMENTS_BUCKET: str = ""
+    S3_DOCUMENTS_PREFIX: str = ""
+    S3_DOCS_MAX_RESULTS: int = 5
+    S3_DOCS_MAX_BYTES: int = 2_000_000
 
     WEB_SEARCH_BACKEND: WebSearchBackends = WebSearchBackends.DUCKDUCKGO
     BEDROCK_KB_ID: str = ""
@@ -124,6 +131,7 @@ class Settings(BaseSettings):
     OBSERVABILITY_BACKEND: ObservabilityBackends = ObservabilityBackends.LOCAL
 
     ELASTICACHE_ENDPOINT: str = ""
+    ELASTICACHE_REPLICATION_GROUP: str = "pharma-cache"
 
     # ------------------------------------------------------------
     # Resolución de flags
@@ -203,6 +211,16 @@ class Settings(BaseSettings):
         if self.WEB_SEARCH_BACKEND == WebSearchBackends.BEDROCK_KB and not self.BEDROCK_KB_ID:
             errors.append(
                 "WEB_SEARCH_BACKEND=bedrock_kb requiere BEDROCK_KB_ID."
+            )
+
+        if self.INVENTORY_BACKEND == InventoryBackends.DYNAMODB and not self.DYNAMODB_INVENTORY_TABLE:
+            errors.append(
+                "INVENTORY_BACKEND=dynamodb requiere DYNAMODB_INVENTORY_TABLE."
+            )
+
+        if self.DOCS_BACKEND == DocumentsBackends.S3 and not self.S3_DOCUMENTS_BUCKET:
+            errors.append(
+                "DOCS_BACKEND=s3 requiere S3_DOCUMENTS_BUCKET."
             )
 
         index_dim = self.index_dimension()

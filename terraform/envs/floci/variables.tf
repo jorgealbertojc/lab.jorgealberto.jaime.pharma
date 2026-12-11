@@ -1,0 +1,52 @@
+variable "environment" {
+  description = "Entorno de Terraform. Solo 'floci' usa el emulador local."
+  type        = string
+  default     = "floci"
+
+  validation {
+    condition     = contains(["floci", "staging"], var.environment)
+    error_message = "environment debe ser 'floci' o 'staging'."
+  }
+}
+
+variable "aws_endpoint" {
+  description = "Endpoint del emulador Floci."
+  type        = string
+  default     = "http://localhost:4566"
+}
+
+variable "aws_region" {
+  description = "Región AWS usada por Floci."
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "documents_bucket" {
+  description = "Bucket S3 de documentos."
+  type        = string
+  default     = "pharma-docs"
+}
+
+variable "documents_prefix" {
+  description = "Prefijo opcional para las notificaciones S3. Vacío = todo el bucket."
+  type        = string
+  default     = ""
+}
+
+variable "sqs_documents_queue" {
+  description = "Cola SQS de eventos de documentos."
+  type        = string
+  default     = "pharma-docs-events"
+}
+
+variable "sqs_documents_dlq" {
+  description = "Dead-letter queue de eventos de documentos."
+  type        = string
+  default     = "pharma-docs-events-dlq"
+}
+
+variable "sqs_max_receive_count" {
+  description = "Intentos antes de enviar un mensaje a la DLQ."
+  type        = number
+  default     = 5
+}

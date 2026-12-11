@@ -1,0 +1,7 @@
+environment         = "floci"
+aws_endpoint        = "http://localhost:4566"
+aws_region          = "us-east-1"
+documents_bucket    = "pharma-docs"
+documents_prefix    = ""
+sqs_documents_queue = "pharma-docs-events"
+sqs_documents_dlq   = "pharma-docs-events-dlq"

@@ -202,8 +202,10 @@ docker compose logs -f aws_floci
 | `app/rag/retriever.py` | Retriever Chroma y puntuación de relevancia |
 | `app/rag/indexer.py` | Indexación de documentos en Chroma |
 | `app/rag/embeddings.py` | Embeddings Ollama |
-| `app/rag/google_docs.py` | Fallback de Google Docs (se eliminará en la migración) |
 | `app/rag/prompts.py` | Prompts del RAG |
+| `app/ingestion/events.py` | Parseo de eventos S3 recibidos por SQS |
+| `app/ingestion/worker.py` | Worker que reindexa altas y elimina bajas |
+| `app/ingestion/indexer.py` | Indexación incremental por documento en Chroma |
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
 | `app/inventory/client.py` | Cliente de inventario (Google Sheets actualmente) |
 | `app/inventory/cache.py` | Caché de inventario en Redis |
@@ -212,9 +214,12 @@ docker compose logs -f aws_floci
 | `app/providers/interfaces.py` | Contratos de proveedores (LLM, embeddings, vector, inventario, docs, web, secretos, observabilidad) |
 | `app/providers/local.py` | Adaptadores locales que envuelven las implementaciones actuales |
 | `app/providers/factory.py` | Selección de adaptador según feature flags |
+| `app/providers/s3_documents.py` | Repositorio documental S3 |
+| `app/providers/sqs.py` | Cola SQS del pipeline de ingesta |
 | `app/entrypoints/cli.py` | CLI de una consulta e interactivo |
 | `app/entrypoints/api.py` | API FastAPI |
 | `docker-compose.yml` | Servicios locales actuales y servicio `aws_floci` de la migración |
+| `terraform/envs/floci/` | IaC de S3, SQS y notificación para Floci |
 
 ### 6.2. Convenciones
 
@@ -254,8 +259,9 @@ docker compose logs -f aws_floci
    Si se detecta, avisar y caer al proveedor local.
 9. **No implementar KB como si existiera en Floci.** Usar fake/contrato y dejar
    el adaptador real listo para staging.
-10. **No eliminar Google Docs/Sheets hasta que S3/DynamoDB estén validados.**
-    La eliminación es parte de la fase correspondiente, no un atajo previo.
+10. **No eliminar Google Sheets hasta que DynamoDB esté validado.**
+    Google Docs ya se eliminó tras validar el pipeline S3 → SQS → worker.
+    La eliminación de Sheets es parte de la Fase 4, no un atajo previo.
 11. **Prefijo `aws_` en Compose.**
     - Todo servicio nuevo de Docker Compose que se use para la migración debe
       llamarse `aws_<servicio>`.
@@ -336,7 +342,8 @@ Una tarea está terminada cuando:
 - Respuesta duplicada en el CLI.
 - Respuestas vacías del LLM por `max_tokens` insuficiente.
 - Ruido de warnings cuando la búsqueda web no devuelve resultados.
-- Fallo del agente cuando Google Docs/Sheets no tienen credenciales.
+- Fallo del agente cuando Google Sheets o S3 no están disponibles; ambas
+  fuentes deben degradar sin bloquear la respuesta.
 - Uso de `requirements.txt` obsoleto: las dependencias se gestionan con
   `pyproject.toml` y `uv.lock`.
 - Servicio Pinecone residual en `docker-compose.yml`: no usarlo; su limpieza

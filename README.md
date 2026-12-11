@@ -12,8 +12,9 @@
 | **RAG** | Indexación y recuperación en `Chroma` con embeddings de `Ollama` (similitud, MMR y umbral de relevancia). |
 | **Inventory** | Cliente para Google Sheets, caché en Redis, modelos Pydantic y orquestador de actualizaciones. |
 | **Memory** | Memoria conversacional en RAM y persistente (Redis) con límites de mensajes y tokens. |
-| **Tools** | Herramientas de formateo, inventario, búsqueda documental, Google Docs y búsqueda en Internet. |
-| **Agent** | Agente LangGraph con cascada de conocimiento: Vector DB → Google Docs → Internet. |
+| **Tools** | Herramientas de formateo, inventario, búsqueda documental y búsqueda en Internet. |
+| **Ingesta** | Pipeline `S3 → SQS → worker` con reindexación y borrado idempotente. |
+| **Agent** | Agente LangGraph con cascada de conocimiento: Vector DB → Documentos S3 → Internet. |
 | **Entrypoints** | API REST con FastAPI y CLI interactivo. |
 
 ---
@@ -98,19 +99,36 @@ Secrets Manager, SSM y otros servicios en `http://localhost:4566`.
 # Crear recursos base (bucket, tabla, dominio, caché, SSM)
 ./scripts/floci/bootstrap.sh
 
-# Smoke test de S3 + DynamoDB
+# Alternativa IaC para S3 + SQS (Fase 3)
+cd terraform/envs/floci
+terraform init
+terraform validate
+terraform plan
+terraform apply
+cd -
+
+# Smoke test de S3 + SQS + DynamoDB
 ./scripts/floci/smoke.sh
 
 # Subir los documentos locales a S3 (idempotente)
 uv run python scripts/upload_documents.py
 
+# Worker de ingesta: consume S3 -> SQS y reindexa
+uv run python scripts/ingest_worker.py --once
+
+# Reindexación completa desde S3
+uv run python scripts/reindex_documents.py --clear
+
 # Detener sin borrar datos
 ./scripts/floci/down.sh
 ```
 
-La configuración local de la migración está en `.env.floci.example`. Los
-valores por defecto conservan Chroma, Google Docs/Sheets y DuckDuckGo hasta
-que cada adaptador AWS se valide contra Floci.
+La configuración local de la migración está en `.env.floci.example`. Terraform
+gestiona el bucket S3 y la cola SQS con su notificación; `bootstrap.sh` crea el
+resto de recursos (DynamoDB, OpenSearch, ElastiCache, SSM y secretos). Ver
+`terraform/envs/floci/README.md` para importar recursos creados por el bootstrap.
+Los documentos usan S3 por defecto; Chroma sigue siendo la base vectorial hasta
+la Fase 5 y Google Sheets sigue activo hasta la Fase 4.
 
 ---
 
@@ -120,8 +138,9 @@ El agente intenta responder cada pregunta en este orden:
 
 1. **Vector DB (Chroma)**: busca en los documentos internos indexados y exige
    un umbral mínimo de relevancia y coincidencia léxica.
-2. **Google Docs**: busca en los documentos de Google Drive configurados.
-   Si no hay credenciales, carpeta o coincidencias, continúa.
+2. **Documentos S3**: busca por términos en los documentos del bucket
+   configurado. Si el bucket no está disponible o no hay coincidencias,
+   continúa.
 3. **Internet**: busca en la web con DuckDuckGo, aceptando únicamente fuentes
    médicas y sanitarias confiables (agencias reguladoras, organismos de salud,
    revistas científicas, hospitales y enciclopedias médicas). Se descartan blogs,
@@ -137,7 +156,9 @@ Variables relevantes en `.env`:
 
 ```env
 RAG_RELEVANCE_THRESHOLD=0.3
-GOOGLE_DRIVE_FOLDER_ID=
+DOCS_BACKEND=s3
+S3_DOCUMENTS_BUCKET=pharma-docs
+S3_DOCUMENTS_PREFIX=
 WEB_SEARCH_MAX_RESULTS=5
 WEB_SEARCH_TIMEOUT=8
 WEB_SEARCH_MEDICAL_ONLY=true

@@ -2,8 +2,8 @@
 Adaptadores locales de los proveedores.
 
 Todos delegan en las implementaciones actuales (Ollama, NVIDIA, Chroma,
-Google Docs/Sheets y DuckDuckGo) y conservan el comportamiento previo a la
-migración. Los adaptadores AWS se añadirán en sus fases correspondientes.
+Google Sheets y DuckDuckGo). Los adaptadores AWS se añaden en sus fases
+correspondientes; S3 vive en `s3_documents.py`.
 
 Las construcciones pesadas (Chroma, Google, red) son perezosas para que
 importar o instanciar un adaptador no dependa de servicios externos.
@@ -178,21 +178,6 @@ class GoogleSheetsInventoryRepository:
                 sheet_name=self.sheet_name,
             )
         return self._client.fetch_inventory()
-
-
-class GoogleDocsDocumentRepository:
-    """Adaptador del repositorio documental actual en Google Docs."""
-
-    def __init__(self, settings=None, retriever=None):
-        self.settings = settings or default_settings
-        self._retriever = retriever
-
-    def search_as_context(self, query: str) -> str:
-        if self._retriever is None:
-            from app.rag.google_docs import GoogleDocsRetriever
-
-            self._retriever = GoogleDocsRetriever(settings=self.settings)
-        return self._retriever.search_as_context(query)
 
 
 class DuckDuckGoWebSearchProvider:

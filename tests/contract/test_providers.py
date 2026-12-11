@@ -41,7 +41,6 @@ from app.providers.interfaces import (
 from app.providers.local import (
     ChromaVectorStore,
     DuckDuckGoWebSearchProvider,
-    GoogleDocsDocumentRepository,
     GoogleSheetsInventoryRepository,
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
@@ -80,15 +79,6 @@ class FakeRetriever:
 class FakeInventoryClient:
     def fetch_inventory(self):
         return Inventario(medicamentos=[], ultima_actualizacion="2026-01-01")
-
-
-class FakeDocsRetriever:
-    def __init__(self):
-        self.queries = []
-
-    def search_as_context(self, query):
-        self.queries.append(query)
-        return "contexto"
 
 
 class FakeS3Paginator:
@@ -155,15 +145,6 @@ def test_google_sheets_inventory_repository_contract_delegates():
     assert inventory.medicamentos == []
 
 
-def test_google_docs_document_repository_contract_delegates():
-    fake = FakeDocsRetriever()
-    repo = GoogleDocsDocumentRepository(retriever=fake)
-
-    assert isinstance(repo, DocumentRepository)
-    assert repo.search_as_context("dosis") == "contexto"
-    assert fake.queries == ["dosis"]
-
-
 def test_s3_document_repository_contract():
     repo = S3DocumentRepository(
         settings=_settings(S3_DOCUMENTS_BUCKET="pharma-docs"),
@@ -190,7 +171,8 @@ def test_factory_respects_local_flags():
         EMBEDDINGS_PROVIDER=EmbeddingsProviders.OLLAMA,
         VECTOR_BACKEND=VectorBackends.CHROMA,
         INVENTORY_BACKEND=InventoryBackends.GOOGLE_SHEETS,
-        DOCS_BACKEND=DocumentsBackends.GOOGLE_DOCS,
+        DOCS_BACKEND=DocumentsBackends.S3,
+        S3_DOCUMENTS_BUCKET="pharma-docs",
         WEB_SEARCH_BACKEND=WebSearchBackends.DUCKDUCKGO,
     )
 

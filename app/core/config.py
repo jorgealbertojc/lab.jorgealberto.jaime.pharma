@@ -75,11 +75,9 @@ class Settings(BaseSettings):
     CHROMA_COLLECTION_NAME: str = "default"
 
     # ------------------------------------------------------------
-    # Cascada de conocimiento: Vector DB -> Google Docs -> Internet
+    # Cascada de conocimiento: Vector DB -> Documentos S3 -> Internet
     # ------------------------------------------------------------
     RAG_RELEVANCE_THRESHOLD: float = 0.3
-    GOOGLE_DRIVE_FOLDER_ID: str = ""
-    GOOGLE_DOCS_MAX_RESULTS: int = 5
     WEB_SEARCH_MAX_RESULTS: int = 5
     WEB_SEARCH_TIMEOUT: int = 8
     WEB_SEARCH_MEDICAL_ONLY: bool = True
@@ -93,12 +91,12 @@ class Settings(BaseSettings):
     # ------------------------------------------------------------
     # Migración AWS: entorno y feature flags
     #
-    # Los valores por defecto conservan el comportamiento actual
-    # (Chroma, Google Docs/Sheets, DuckDuckGo) para que la app siga
-    # funcionando sin AWS. Los backends AWS se activan por bandera.
+    # Los valores por defecto apuntan a Floci y a los adaptadores ya
+    # validados (Chroma, S3, Google Sheets, DuckDuckGo). Los backends AWS
+    # restantes se activan por bandera en su fase.
     # ------------------------------------------------------------
     APP_ENV: Environments = Environments.FLOCI
-    AWS_ENDPOINT_URL: str = ""              # vacío = AWS real; Floci = http://localhost:4566
+    AWS_ENDPOINT_URL: str = "http://localhost:4566"  # vacío = AWS real (staging)
     AWS_DEFAULT_REGION: str = "us-east-1"
     AWS_ACCESS_KEY_ID: str = ""             # credenciales dummy en Floci
     AWS_SECRET_ACCESS_KEY: SecretStr = SecretStr("")
@@ -118,11 +116,20 @@ class Settings(BaseSettings):
     INVENTORY_BACKEND: InventoryBackends = InventoryBackends.GOOGLE_SHEETS
     DYNAMODB_INVENTORY_TABLE: str = ""
 
-    DOCS_BACKEND: DocumentsBackends = DocumentsBackends.GOOGLE_DOCS
-    S3_DOCUMENTS_BUCKET: str = ""
+    DOCS_BACKEND: DocumentsBackends = DocumentsBackends.S3
+    S3_DOCUMENTS_BUCKET: str = "pharma-docs"
     S3_DOCUMENTS_PREFIX: str = ""
     S3_DOCS_MAX_RESULTS: int = 5
     S3_DOCS_MAX_BYTES: int = 2_000_000
+
+    # Pipeline de ingesta S3 -> SQS -> worker
+    SQS_DOCUMENTS_QUEUE: str = "pharma-docs-events"
+    SQS_DOCUMENTS_QUEUE_URL: str = ""
+    SQS_DOCUMENTS_DLQ: str = "pharma-docs-events-dlq"
+    SQS_WAIT_TIME_SECONDS: int = 10
+    SQS_MAX_MESSAGES: int = 10
+    INGESTION_CHUNK_SIZE: int = 500
+    INGESTION_CHUNK_OVERLAP: int = 50
 
     WEB_SEARCH_BACKEND: WebSearchBackends = WebSearchBackends.DUCKDUCKGO
     BEDROCK_KB_ID: str = ""

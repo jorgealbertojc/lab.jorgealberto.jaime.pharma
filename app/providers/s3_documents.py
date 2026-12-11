@@ -82,6 +82,10 @@ class S3DocumentRepository:
     def _is_text_key(key: str) -> bool:
         return key.lower().endswith(_TEXT_EXTENSIONS)
 
+    def is_text_key(self, key: str) -> bool:
+        """Indica si una clave S3 corresponde a un documento de texto."""
+        return self._is_text_key(key)
+
     @staticmethod
     def _normalize(text: str) -> str:
         text = text.lower()
@@ -114,6 +118,17 @@ class S3DocumentRepository:
         response = self.client().get_object(Bucket=bucket, Key=self._full_key(key))
         body = response["Body"].read()
         return body.decode("utf-8", errors="replace")
+
+    def get_text_document(self, key: str) -> Optional[str]:
+        """
+        Descarga un documento solo si es de texto y respeta el límite de bytes.
+
+        Devuelve ``None`` para binarios o claves no soportadas, de modo que el
+        worker de ingesta pueda ignorarlas sin fallar.
+        """
+        if not self._is_text_key(key):
+            return None
+        return self._read_limited(self._full_key(key))
 
     def put_document(
         self,

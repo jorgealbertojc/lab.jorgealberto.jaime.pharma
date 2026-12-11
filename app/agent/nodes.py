@@ -24,8 +24,8 @@ from langchain_core.prompts import ChatPromptTemplate
 from app.core.config import settings
 from app.inventory.schema import Inventario, Medicamento
 from app.providers.factory import get_llm_provider
+from app.providers.interfaces import DocumentRepository
 from app.rag.retriever import Retriever
-from app.rag.google_docs import GoogleDocsRetriever
 from app.tools import SearchDocs, SearchInventory, SuggestUpsell, ResponseFormatter
 from app.tools.web_search import WebSearch
 
@@ -41,7 +41,7 @@ class AgentNodes:
     Args:
         retriever: Instancia del retriever de RAG.
         inventory: Objeto Inventario con todos los medicamentos.
-        google_docs: Recuperador de Google Docs (opcional).
+        document_repository: Repositorio documental (S3) opcional.
         web_search: Buscador de Internet (opcional).
     """
 
@@ -49,15 +49,15 @@ class AgentNodes:
         self,
         retriever: Retriever,
         inventory: Inventario,
-        google_docs: GoogleDocsRetriever | None = None,
+        document_repository: DocumentRepository | None = None,
         web_search: WebSearch | None = None,
         llm_provider=None,
     ):
         self.retriever = retriever
         self.inventory = inventory
 
-        # Cascada de conocimiento: Vector DB -> Google Docs -> Internet
-        self.google_docs = google_docs or GoogleDocsRetriever()
+        # Cascada de conocimiento: Vector DB -> Documentos (S3) -> Internet
+        self.document_repository = document_repository
         self.web_search = web_search or WebSearch()
 
         # Inicializar herramientas
@@ -77,7 +77,7 @@ class AgentNodes:
             ("system", """Eres un asistente farmacéutico profesional y útil.
 Responde la pregunta del usuario siguiendo esta prioridad de fuentes:
 1. Vector DB (documentos internos indexados).
-2. Google Docs (documentos corporativos).
+2. Repositorio documental en S3 (documentos corporativos).
 3. Internet (resultados de búsqueda web).
 
 Reglas:
@@ -93,7 +93,7 @@ Reglas:
 **Historial de la conversación:**
 {history}
 
-**Contexto recuperado (Vector DB / Google Docs / Internet):**
+**Contexto recuperado (Vector DB / Documentos S3 / Internet):**
 {context}
 
 **Resultados del inventario:**
@@ -153,7 +153,7 @@ Reglas:
         Recupera contexto siguiendo la cascada de conocimiento:
 
         1. Vector DB (Chroma).
-        2. Google Docs.
+        2. Repositorio documental (S3).
         3. Internet.
 
         Solo se devuelve ``source="none"`` cuando ninguna capa pudo aportar
@@ -189,25 +189,29 @@ Reglas:
                 return {"context": context, "source": "vector_db", "error": None}
             logger.info(
                 "La Vector DB no supera el umbral de relevancia o no hay "
-                "coincidencia léxica; se continúa con Google Docs."
+                "coincidencia léxica; se continúa con el repositorio documental."
             )
         except Exception as e:
             logger.warning(f"Vector DB no disponible: {e}")
 
         # --------------------------------------------------------
-        # 2. Google Docs
+        # 2. Repositorio documental (S3)
         # --------------------------------------------------------
         try:
-            context = self.google_docs.search_as_context(question)
+            context = (
+                self.document_repository.search_as_context(question)
+                if self.document_repository
+                else ""
+            )
             if context:
-                logger.info("Respuesta desde Google Docs.")
-                return {"context": context, "source": "google_docs", "error": None}
+                logger.info("Respuesta desde el repositorio documental S3.")
+                return {"context": context, "source": "documents", "error": None}
             logger.info(
-                "Google Docs no devolvió resultados (no configurado o sin coincidencias); "
+                "El repositorio documental no devolvió resultados; "
                 "se continúa con Internet."
             )
         except Exception as e:
-            logger.warning(f"Google Docs no disponible: {e}")
+            logger.warning(f"Repositorio documental no disponible: {e}")
 
         # --------------------------------------------------------
         # 3. Internet
@@ -236,7 +240,8 @@ Reglas:
         # Sin ninguna fuente y sin Internet
         # --------------------------------------------------------
         logger.warning(
-            "No hay información en Vector DB ni Google Docs y no hay acceso a Internet."
+            "No hay información en Vector DB ni en documentos S3 y no hay "
+            "acceso a Internet."
         )
         return {"context": None, "source": "none", "error": None}
 
@@ -307,8 +312,8 @@ Reglas:
             return {
                 "final_answer": (
                     "No hay información disponible para responder esta pregunta. "
-                    "No se encontró en la base de conocimiento ni en Google Docs, "
-                    "y no hay acceso a Internet para buscarla."
+                    "No se encontró en la base de conocimiento ni en los "
+                    "documentos S3, y no hay acceso a Internet para buscarla."
                 ),
                 "error": None,
             }
@@ -326,7 +331,7 @@ Reglas:
 
         source_labels = {
             "vector_db": "Vector DB (documentos internos)",
-            "google_docs": "Google Docs",
+            "documents": "Documentos S3",
             "internet": "Internet",
         }
         source_str = source_labels.get(source or "", "Sin fuente interna")
@@ -391,7 +396,7 @@ Reglas:
 - Si el contexto no contiene fuentes verificables, indícalo expresamente y no
   inventes citas; responde solo con conocimiento general claramente señalado.
 """
-        if source in ("vector_db", "google_docs"):
+        if source in ("vector_db", "documents"):
             return """INSTRUCCIONES: usa como base el contexto recuperado de las fuentes
 internas. No cites fuentes de Internet que no estén en el contexto."""
         return """INSTRUCCIONES: responde con la información disponible en el contexto,

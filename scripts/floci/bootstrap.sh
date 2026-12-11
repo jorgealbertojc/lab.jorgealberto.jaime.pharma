@@ -14,10 +14,13 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/_common.sh"
 require_aws_cli
 
 BUCKET="${S3_DOCUMENTS_BUCKET:-pharma-docs}"
+PREFIX="${S3_DOCUMENTS_PREFIX:-}"
 TABLE="${DYNAMODB_INVENTORY_TABLE:-pharma-inventory}"
 DOMAIN="${OPENSEARCH_DOMAIN:-pharma-docs}"
 INDEX="${OPENSEARCH_INDEX:-pharma_docs_nomic_768}"
 CACHE_GROUP="${ELASTICACHE_REPLICATION_GROUP:-pharma-cache}"
+SQS_QUEUE="${SQS_DOCUMENTS_QUEUE:-pharma-docs-events}"
+SQS_DLQ="${SQS_DOCUMENTS_DLQ:-pharma-docs-events-dlq}"
 SECRET_NAME="pharma/floci/app"
 
 echo "Bootstrap de Floci en ${AWS_ENDPOINT_URL}"
@@ -40,6 +43,96 @@ aws_cli s3api put-bucket-encryption \
   --server-side-encryption-configuration \
   '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}' >/dev/null
 echo "S3: versionado y cifrado AES256 configurados."
+
+# ------------------------------------------------------------
+# SQS: eventos de documentos + DLQ
+# ------------------------------------------------------------
+DLQ_URL="$(aws_cli sqs create-queue \
+  --queue-name "${SQS_DLQ}" \
+  --attributes MessageRetentionPeriod=1209600 \
+  --query 'QueueUrl' --output text)"
+QUEUE_URL="$(aws_cli sqs create-queue \
+  --queue-name "${SQS_QUEUE}" \
+  --attributes VisibilityTimeout=30,MessageRetentionPeriod=86400 \
+  --query 'QueueUrl' --output text)"
+DLQ_ARN="$(aws_cli sqs get-queue-attributes \
+  --queue-url "${DLQ_URL}" \
+  --attribute-names QueueArn \
+  --query 'Attributes.QueueArn' --output text)"
+QUEUE_ARN="$(aws_cli sqs get-queue-attributes \
+  --queue-url "${QUEUE_URL}" \
+  --attribute-names QueueArn \
+  --query 'Attributes.QueueArn' --output text)"
+
+ATTRS_JSON="$(python3 - "${QUEUE_ARN}" "${DLQ_ARN}" <<'PY'
+import json
+import sys
+
+queue_arn, dlq_arn = sys.argv[1:3]
+print(json.dumps({"RedrivePolicy": json.dumps({
+    "deadLetterTargetArn": dlq_arn,
+    "maxReceiveCount": "5",
+})}))
+PY
+)"
+POLICY_JSON="$(python3 - "${QUEUE_ARN}" "${DLQ_ARN}" "${BUCKET}" <<'PY'
+import json
+import sys
+
+queue_arn, _, bucket = sys.argv[1:4]
+policy = {
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {"Service": "s3.amazonaws.com"},
+            "Action": "sqs:SendMessage",
+            "Resource": queue_arn,
+            "Condition": {
+                "ArnEquals": {"aws:SourceArn": f"arn:aws:s3:::{bucket}"}
+            },
+        }
+    ],
+}
+print(json.dumps({"Policy": json.dumps(policy)}))
+PY
+)"
+POLICY_FILE="$(mktemp)"
+ATTRS_FILE="$(mktemp)"
+NOTIFICATION_FILE="$(mktemp)"
+trap 'rm -f "${POLICY_FILE}" "${ATTRS_FILE}" "${NOTIFICATION_FILE}"' EXIT
+printf '%s' "${POLICY_JSON}" > "${POLICY_FILE}"
+printf '%s' "${ATTRS_JSON}" > "${ATTRS_FILE}"
+aws_cli sqs set-queue-attributes \
+  --queue-url "${QUEUE_URL}" \
+  --attributes "file://${POLICY_FILE}" >/dev/null
+aws_cli sqs set-queue-attributes \
+  --queue-url "${QUEUE_URL}" \
+  --attributes "file://${ATTRS_FILE}" >/dev/null
+
+python3 - "${QUEUE_ARN}" "${PREFIX}" > "${NOTIFICATION_FILE}" <<'PY'
+import json
+import sys
+
+queue_arn, prefix = sys.argv[1:3]
+configuration = {
+    "QueueConfigurations": [
+        {
+            "QueueArn": queue_arn,
+            "Events": ["s3:ObjectCreated:*", "s3:ObjectRemoved:*"],
+        }
+    ]
+}
+if prefix:
+    configuration["QueueConfigurations"][0]["Filter"] = {
+        "Key": {"FilterRules": [{"Name": "prefix", "Value": prefix}]}
+    }
+print(json.dumps(configuration))
+PY
+aws_cli s3api put-bucket-notification-configuration \
+  --bucket "${BUCKET}" \
+  --notification-configuration "file://${NOTIFICATION_FILE}" >/dev/null
+echo "SQS: cola '${SQS_QUEUE}' con DLQ '${SQS_DLQ}' y notificación S3 configurada."
 
 # ------------------------------------------------------------
 # DynamoDB
@@ -120,6 +213,9 @@ put_param "/pharma/floci/inventory-table" "${TABLE}"
 put_param "/pharma/floci/opensearch-domain" "${DOMAIN}"
 put_param "/pharma/floci/opensearch-index" "${INDEX}"
 put_param "/pharma/floci/elasticache-group" "${CACHE_GROUP}"
+put_param "/pharma/floci/documents-queue" "${SQS_QUEUE}"
+put_param "/pharma/floci/documents-queue-url" "${QUEUE_URL}"
+put_param "/pharma/floci/documents-dlq" "${SQS_DLQ}"
 echo "SSM: parámetros /pharma/floci/* configurados."
 
 # ------------------------------------------------------------
@@ -157,6 +253,7 @@ CACHE_PORT="$(aws_cli elasticache describe-replication-groups \
 echo
 echo "Bootstrap completado."
 echo "  S3:          s3://${BUCKET}"
+echo "  SQS:         ${QUEUE_URL} (DLQ: ${DLQ_URL})"
 echo "  DynamoDB:    ${TABLE}"
 echo "  OpenSearch:  ${OS_ENDPOINT}"
 echo "  ElastiCache: ${CACHE_ENDPOINT}:${CACHE_PORT}"

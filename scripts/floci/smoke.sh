@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test de Floci: S3 + DynamoDB de ida y vuelta.
+# Smoke test de Floci: S3 + SQS + DynamoDB de ida y vuelta.
 # Crea recursos temporales y los elimina siempre al terminar.
 set -euo pipefail
 
@@ -10,12 +10,17 @@ require_aws_cli
 SUFFIX="$(date +%s)-$$"
 BUCKET="pharma-smoke-${SUFFIX}"
 TABLE="pharma-smoke-${SUFFIX}"
+QUEUE="pharma-smoke-${SUFFIX}"
+QUEUE_URL=""
 TMP_FILE="$(mktemp)"
 TMP_OUT="$(mktemp)"
 
 cleanup() {
   aws_cli s3 rb "s3://${BUCKET}" --force >/dev/null 2>&1 || true
   aws_cli dynamodb delete-table --table-name "${TABLE}" >/dev/null 2>&1 || true
+  if [[ -n "${QUEUE_URL}" ]]; then
+    aws_cli sqs delete-queue --queue-url "${QUEUE_URL}" >/dev/null 2>&1 || true
+  fi
   rm -f "${TMP_FILE}" "${TMP_OUT}"
 }
 trap cleanup EXIT
@@ -31,6 +36,22 @@ aws_cli s3 cp "${TMP_FILE}" "s3://${BUCKET}/smoke.txt" >/dev/null
 aws_cli s3 cp "s3://${BUCKET}/smoke.txt" "${TMP_OUT}" >/dev/null
 grep -q 'floci-ok' "${TMP_OUT}"
 echo "S3 OK (${BUCKET})."
+
+echo "=== SQS ==="
+QUEUE_URL="$(aws_cli sqs create-queue \
+  --queue-name "${QUEUE}" \
+  --query 'QueueUrl' --output text)"
+aws_cli sqs send-message \
+  --queue-url "${QUEUE_URL}" \
+  --message-body '{"event":"smoke","value":"floci-ok"}' >/dev/null
+SQS_BODY="$(aws_cli sqs receive-message \
+  --queue-url "${QUEUE_URL}" \
+  --max-number-of-messages 1 \
+  --wait-time-seconds 2 \
+  --query 'Messages[0].Body' \
+  --output text)"
+[[ "${SQS_BODY}" == *'floci-ok'* ]]
+echo "SQS OK (${QUEUE})."
 
 echo "=== DynamoDB ==="
 aws_cli dynamodb create-table \

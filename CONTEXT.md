@@ -33,12 +33,11 @@ local con **Floci**.
   and add knowledge cascade`, **no pusheado** al remoto.
 - `master` debe considerarse estable; la migración AWS se hace en
   `feature/aws-migration`.
-- Servicios Docker del asistente **detenidos**; los volúmenes se conservaron.
-- Floci (`aws_floci`) está levantado y **healthy**.
-- Última ejecución conocida de tests: **122 passed** (`tests/unit` +
-  `tests/contract`).
-- `documents/libro_farmacia_utf8.txt` indexado en Chroma, colección
-  `pharma_docs`, **109 fragmentos**.
+- Floci (`aws_floci`), Ollama y Chroma están levantados y sanos.
+- Última ejecución conocida de tests: **133 passed** (`tests/unit` +
+  `tests/contract`) y **2 passed** de integración contra Floci.
+- `documents/libro_farmacia_utf8.txt` está en `s3://pharma-docs/corpus/` y
+  reindexado en Chroma, colección `pharma_docs`, **94 fragmentos**.
 - `requirements.txt` está **sin trackear** y contiene un paquete incorrecto
   (`langchain-nvidia-ai`). No usarlo: las dependencias reales están en
   `pyproject.toml` y `uv.lock`.
@@ -51,23 +50,34 @@ local con **Floci**.
   porque Floci no encontraría puertos libres. Verificado con un smoke de S3 y
   DynamoDB.
 - `scripts/floci/` contiene `up`, `down`, `status`, `smoke`, `reset` y
-  `bootstrap`; el smoke crea y elimina recursos temporales de S3 y DynamoDB.
-  `bootstrap.sh` crea de forma idempotente bucket S3 versionado, tabla
-  DynamoDB, dominio OpenSearch, replication group ElastiCache, parámetros SSM
-  y un secreto placeholder.
-- Recursos Floci verificados: bucket `pharma-docs`, tabla `pharma-inventory`,
+  `bootstrap`; el smoke crea y elimina recursos temporales de S3, SQS y
+  DynamoDB. `bootstrap.sh` crea de forma idempotente bucket S3 versionado,
+  cola SQS con DLQ y notificación S3, tabla DynamoDB, dominio OpenSearch,
+  replication group ElastiCache, parámetros SSM y un secreto placeholder.
+- `terraform/envs/floci/` gestiona con IaC el bucket S3 (versionado, cifrado y
+  lifecycle), la cola SQS con DLQ, la política y la notificación `S3 → SQS`.
+  `terraform fmt/validate/plan` pasan y el plan converge sin cambios.
+- Recursos Floci verificados: bucket `pharma-docs`, colas
+  `pharma-docs-events` y `pharma-docs-events-dlq`, tabla `pharma-inventory`,
   dominio OpenSearch `pharma-docs` y replication group `pharma-cache`.
 - `app/providers/s3_documents.py` implementa `S3DocumentRepository` (listar,
   leer, subir con SHA-256, borrar y buscar por términos). `DOCS_BACKEND=s3`
-  activa el adaptador.
+  es ahora el valor por defecto.
+- `app/ingestion/` implementa `S3 → SQS → worker`: parsea eventos S3,
+  reindexa altas y elimina fragmentos en bajas. La DLQ recibe los mensajes que
+  fallan 5 veces.
+- `app/rag/google_docs.py` y su adaptador se eliminaron. La cascada usa el
+  repositorio S3 como segunda capa.
 - `scripts/upload_documents.py` migra `documents/` a S3 de forma idempotente,
-  comparando el SHA-256 de los metadatos. Probado contra Floci.
+  comparando el SHA-256 de los metadatos.
+- `scripts/ingest_worker.py` procesa la cola y `scripts/reindex_documents.py`
+  reconstruye el índice desde S3.
 - `documents/libro_farmacia_utf8.txt` está subido a
   `s3://pharma-docs/corpus/` en Floci.
 - `.env.floci.example` documenta los flags locales. `.env.floci` está
   gitignoreado.
-- `app/core/config.py` incorpora las feature flags con valores por defecto que
-  preservan el comportamiento actual (Chroma, Google Docs/Sheets, DuckDuckGo).
+- `app/core/config.py` incorpora las feature flags. Los valores por defecto
+  apuntan a Floci y usan Chroma, S3, Google Sheets y DuckDuckGo.
   `validate_settings()` falla rápido si la combinación es inválida.
 - `app/providers/` define las interfaces (`interfaces.py`), los adaptadores
   locales (`local.py`), el adaptador S3 (`s3_documents.py`) y la fábrica por
@@ -92,7 +102,7 @@ local con **Floci**.
 | Memoria persistente | Redis | Activo |
 | Puente HTTP Redis | Webdis | Activo, se eliminará |
 | Inventario | Google Sheets (`gspread`) | Activo, se migrará a DynamoDB |
-| Documentos | Google Docs | Activo, se eliminará a favor de S3 |
+| Documentos | S3 (`boto3`) con pipeline SQS | Activo |
 | Búsqueda web | DuckDuckGo (`ddgs`) + filtro de dominios | Activo |
 | API | FastAPI + Uvicorn | Activo |
 | CLI | Python + Rich | Activo |
@@ -115,13 +125,13 @@ local con **Floci**.
 ### 4.1. Cascada de conocimiento
 
 ```
-Vector DB (Chroma) → Google Docs → Internet
+Vector DB (Chroma) → Documentos S3 → Internet
 ```
 
 1. **Vector DB**: busca documentos internos y exige un umbral mínimo de
    relevancia y coincidencia léxica.
-2. **Google Docs**: busca en Drive si hay credenciales y carpeta configuradas.
-   Si no hay credenciales, se omite sin romper.
+2. **Documentos S3**: busca por términos en el bucket configurado. Si no hay
+   conexión o coincidencias, se omite sin romper.
 3. **Internet**: busca con DuckDuckGo, filtra dominios médicos confiables y
    exige citar fuentes.
 
@@ -375,7 +385,9 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `app/rag/retriever.py` | Retriever y relevancia |
 | `app/rag/indexer.py` | Indexación de documentos |
 | `app/rag/embeddings.py` | Embeddings Ollama |
-| `app/rag/google_docs.py` | Fallback Google Docs (a eliminar) |
+| `app/providers/s3_documents.py` | Repositorio documental S3 |
+| `app/ingestion/` | Eventos S3, worker y reindexación incremental |
+| `terraform/envs/floci/` | IaC de S3, SQS y notificación para Floci |
 | `app/tools/web_search.py` | Búsqueda web y filtro de dominios |
 | `app/inventory/client.py` | Cliente de inventario |
 | `app/inventory/cache.py` | Caché Redis |

@@ -32,4 +32,4 @@ def test_internet_instruction_requires_citations_and_trusted_sources():
 
 def test_non_internet_sources_do_not_require_web_citations():
     assert "Fuentes consultadas" not in AgentNodes._source_instruction("vector_db")
-    assert "Fuentes consultadas" not in AgentNodes._source_instruction("google_docs")
+    assert "Fuentes consultadas" not in AgentNodes._source_instruction("documents")

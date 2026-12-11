@@ -358,13 +358,16 @@ scripts/floci/
   up.sh          # docker compose up -d aws_floci + healthcheck
   down.sh        # down sin borrar datos
   reset.sh       # borra el volumen aws_floci_data y recrea (solo dev)
-  bootstrap.sh   # crea bucket S3, tabla DynamoDB, dominio OpenSearch,
-                 # replication group ElastiCache, secretos y parámetros SSM
-  smoke.sh       # valida S3, DynamoDB, OpenSearch, ElastiCache y la app
+  bootstrap.sh   # crea bucket S3, cola SQS + DLQ y notificación, tabla
+                 # DynamoDB, dominio OpenSearch, replication group ElastiCache,
+                 # secretos y parámetros SSM
+  smoke.sh       # valida S3, SQS, DynamoDB, OpenSearch, ElastiCache y la app
   status.sh      # muestra recursos y endpoints
 
-# Carga de documentos
+# Documentos e ingesta
 scripts/upload_documents.py   # sube documents/ a S3 con checksums SHA-256
+scripts/ingest_worker.py      # consume S3 -> SQS y reindexa
+scripts/reindex_documents.py  # reindexa todo el corpus desde S3
 ```
 
 `bootstrap.sh` debe ser **idempotente**: se puede ejecutar varias veces sin
@@ -373,17 +376,23 @@ archivos cuyo SHA-256 ya coincide con el metadato de S3.
 
 ### 7.4. Terraform apuntando a Floci
 
-`terraform/envs/floci/provider.tf`:
+Estructura actual:
+
+```text
+terraform/envs/floci/
+  provider.tf                 # provider AWS con endpoints de Floci
+  variables.tf                # entorno, bucket, colas, prefijo
+  documents.tf                # S3 + SQS + DLQ + política + notificación
+  outputs.tf                  # bucket y URLs/ARNs de colas
+  terraform.tfvars.example
+  README.md                   # uso e importación de recursos existentes
+```
+
+`provider.tf` configura el provider de la siguiente forma (resumen):
 
 ```hcl
-terraform {
-  required_providers {
-    aws = { source = "hashicorp/aws", version = "~> 6.0" }
-  }
-}
-
 provider "aws" {
-  region     = "us-east-1"
+  region     = var.aws_region
   access_key = "test"
   secret_key = "test"
 
@@ -393,28 +402,30 @@ provider "aws" {
   s3_use_path_style           = true
 
   endpoints {
-    s3             = "http://localhost:4566"
-    dynamodb       = "http://localhost:4566"
-    opensearch     = "http://localhost:4566"
-    elasticache    = "http://localhost:4566"
-    ecr            = "http://localhost:4566"
-    ecs            = "http://localhost:4566"
-    elbv2          = "http://localhost:4566"
-    iam            = "http://localhost:4566"
-    sts            = "http://localhost:4566"
-    kms            = "http://localhost:4566"
-    secretsmanager = "http://localhost:4566"
-    ssm            = "http://localhost:4566"
-    logs           = "http://localhost:4566"
-    sqs            = "http://localhost:4566"
+    s3             = var.aws_endpoint
+    dynamodb       = var.aws_endpoint
+    opensearch     = var.aws_endpoint
+    elasticache    = var.aws_endpoint
+    ecr            = var.aws_endpoint
+    ecs            = var.aws_endpoint
+    elbv2          = var.aws_endpoint
+    iam            = var.aws_endpoint
+    sts            = var.aws_endpoint
+    kms            = var.aws_endpoint
+    secretsmanager = var.aws_endpoint
+    ssm            = var.aws_endpoint
+    logs           = var.aws_endpoint
+    sqs            = var.aws_endpoint
   }
 }
 ```
 
-- En `floci` se usa **estado local**.
-- En `staging` se usa backend S3 + bloqueo DynamoDB.
+- En `floci` se usa **estado local** (`*.tfstate` está gitignoreado).
+- En `staging` se usará backend S3 + bloqueo DynamoDB.
 - Los recursos que solo existen en AWS real (WAF, Bedrock KB, presupuestos,
-  alarms avanzadas) se crean con `count = var.environment == "staging" ? 1 : 0`.
+  alarms avanzadas) se crearán con `count = var.environment == "staging" ? 1 : 0`.
+- Validado contra Floci: `terraform fmt -check`, `validate` y `plan` pasan y
+  `plan` converge sin cambios tras `apply`.
 
 ### 7.5. Criterio de salida de esta fase
 
@@ -451,6 +462,9 @@ provider "aws" {
 
 **Tests:** smoke local, `terraform validate/plan`, CI con Floci.
 
+**Estado parcial:** Floci, scripts y smoke implementados. Terraform existe y
+valida contra Floci para los recursos de la Fase 3 (S3 y SQS); ver sección 7.4.
+
 ### Fase 2 — Abstracciones y feature flags
 
 1. Crear `app/providers/` con interfaces:
@@ -469,10 +483,9 @@ provider "aws" {
 **Tests:** unitarios actuales siguen pasando; contratos pasan con los
 proveedores locales.
 
-**Estado:** interfaces, adaptadores locales, fábrica por flags y validación al
-arranque implementados (`app/providers/`, `app/core/config.py`). El adaptador
-S3 ya está disponible; el resto de adaptadores AWS lanzan `ConfigurationError`
-hasta su fase.
+**Estado:** interfaces, adaptadores locales, adaptador S3, fábrica por flags y
+validación al arranque implementados (`app/providers/`, `app/core/config.py`).
+El resto de adaptadores AWS lanzan `ConfigurationError` hasta su fase.
 
 > Hasta la Fase 5, `VECTOR_BACKEND` tiene como valor por defecto `chroma` para
 > no romper el entorno local. El default pasa a `opensearch` cuando el adaptador
@@ -490,10 +503,18 @@ hasta su fase.
 **Tests:** subir documento → evento → indexado → recuperación; actualización y
 borrado; idempotencia del worker.
 
-**Estado parcial:** bucket versionado y cifrado creado por `bootstrap.sh`;
-`S3DocumentRepository` implementado y probado contra Floci; `documents/`
-subido con checksums. Pendientes: pipeline SQS/worker, eliminación de Google
-Docs y reindexación automática.
+**Estado:** completo contra Floci, incluida IaC. Terraform crea y gestiona el
+bucket versionado/cifrado con lifecycle, la cola SQS con DLQ, la política y la
+notificación `S3 → SQS` (`terraform/envs/floci/`); `terraform fmt/validate/plan`
+pasan y `plan` converge sin cambios. `S3DocumentRepository`, el worker y los
+scripts de carga y reindexación están implementados. Validado el ciclo completo:
+subir documento → evento SQS → reindexar en Chroma → recuperar; borrar
+documento → eliminar fragmentos. Google Docs fue eliminado y la cascada usa S3.
+
+> `bootstrap.sh` se mantiene para el resto de servicios (DynamoDB, OpenSearch,
+> ElastiCache, SSM y secretos) y crea S3/SQS solo si no existen. Para un entorno
+> limpio, ejecutar `terraform apply` antes o después del bootstrap e importar
+> los recursos existentes si hace falta (ver `terraform/envs/floci/README.md`).
 
 ### Fase 4 — Inventario en DynamoDB
 

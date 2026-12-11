@@ -42,7 +42,8 @@ def test_safe_local_defaults():
     assert config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA
     assert config.VECTOR_BACKEND == VectorBackends.CHROMA
     assert config.INVENTORY_BACKEND == InventoryBackends.GOOGLE_SHEETS
-    assert config.DOCS_BACKEND == DocumentsBackends.GOOGLE_DOCS
+    assert config.DOCS_BACKEND == DocumentsBackends.S3
+    assert config.AWS_ENDPOINT_URL == "http://localhost:4566"
     assert config.WEB_SEARCH_BACKEND == WebSearchBackends.DUCKDUCKGO
     assert config.IAM_ENFORCEMENT is False
     assert config.validate_backends() == []
@@ -123,6 +124,7 @@ def test_staging_requires_mandatory_resources():
         VECTOR_BACKEND=VectorBackends.OPENSEARCH,
         INVENTORY_BACKEND=InventoryBackends.DYNAMODB,
         DOCS_BACKEND=DocumentsBackends.S3,
+        S3_DOCUMENTS_BUCKET="",
         WEB_SEARCH_BACKEND=WebSearchBackends.BEDROCK_KB,
     )
     errors = "\n".join(config.validate_backends())

@@ -21,6 +21,10 @@ echo "=== S3 ==="
 aws_cli s3 ls || true
 
 echo
+echo "=== SQS ==="
+aws_cli sqs list-queues --query 'QueueUrls' --output table || true
+
+echo
 echo "=== DynamoDB ==="
 aws_cli dynamodb list-tables --query 'TableNames' --output table || true
 

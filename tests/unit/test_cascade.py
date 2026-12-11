@@ -1,5 +1,5 @@
 """
-Tests de la cascada de conocimiento: Vector DB -> Google Docs -> Internet.
+Tests de la cascada de conocimiento: Vector DB -> Documentos S3 -> Internet.
 """
 
 from langchain_core.documents import Document
@@ -21,7 +21,7 @@ class FakeRetriever:
         return [(Document(page_content=doc), self.relevance) for doc in self.documents]
 
 
-class FakeGoogleDocs:
+class FakeDocuments:
     def __init__(self, context=""):
         self.context = context
         self.called = False
@@ -45,48 +45,48 @@ class FakeWebSearch:
         return self.context
 
 
-def build_nodes(retriever, google_docs, web_search):
+def build_nodes(retriever, document_repository, web_search):
     """Crea AgentNodes sin inicializar LLM ni dependencias externas."""
     nodes = AgentNodes.__new__(AgentNodes)
     nodes.retriever = retriever
-    nodes.google_docs = google_docs
+    nodes.document_repository = document_repository
     nodes.web_search = web_search
     return nodes
 
 
 def test_vector_db_has_priority():
     retriever = FakeRetriever(["La farmacocinética estudia el recorrido del fármaco."])
-    google = FakeGoogleDocs("contenido de google")
+    documents = FakeDocuments("contenido de S3")
     web = FakeWebSearch(context="contenido de internet")
 
-    nodes = build_nodes(retriever, google, web)
+    nodes = build_nodes(retriever, documents, web)
     result = nodes.retrieve_docs_node(create_initial_state("¿Qué es la farmacocinética?"))
 
     assert result["source"] == "vector_db"
     assert "farmacocinética" in result["context"]
-    assert google.called is False
+    assert documents.called is False
     assert web.called is False
 
 
-def test_falls_back_to_google_docs_when_vector_db_has_no_support():
+def test_falls_back_to_document_repository_when_vector_db_has_no_support():
     retriever = FakeRetriever(["texto sin relación con la pregunta"])
-    google = FakeGoogleDocs("Información corporativa sobre ibuprofeno.")
+    documents = FakeDocuments("Información corporativa sobre ibuprofeno.")
     web = FakeWebSearch(context="contenido de internet")
 
-    nodes = build_nodes(retriever, google, web)
+    nodes = build_nodes(retriever, documents, web)
     result = nodes.retrieve_docs_node(create_initial_state("¿Qué es el ibuprofeno?"))
 
-    assert result["source"] == "google_docs"
+    assert result["source"] == "documents"
     assert "ibuprofeno" in result["context"]
     assert web.called is False
 
 
 def test_falls_back_to_internet_when_previous_layers_fail():
     retriever = FakeRetriever(["texto sin relación"])
-    google = FakeGoogleDocs("")
+    documents = FakeDocuments("")
     web = FakeWebSearch(available=True, context="Resultado web relevante.")
 
-    nodes = build_nodes(retriever, google, web)
+    nodes = build_nodes(retriever, documents, web)
     result = nodes.retrieve_docs_node(create_initial_state("¿Quién ganó el mundial 2022?"))
 
     assert result["source"] == "internet"
@@ -96,10 +96,10 @@ def test_falls_back_to_internet_when_previous_layers_fail():
 
 def test_internet_available_without_results_still_allows_answer():
     retriever = FakeRetriever(["texto sin relación"])
-    google = FakeGoogleDocs("")
+    documents = FakeDocuments("")
     web = FakeWebSearch(available=True, context="")
 
-    nodes = build_nodes(retriever, google, web)
+    nodes = build_nodes(retriever, documents, web)
     result = nodes.retrieve_docs_node(create_initial_state("Pregunta cualquiera"))
 
     assert result["source"] == "internet"
@@ -108,10 +108,10 @@ def test_internet_available_without_results_still_allows_answer():
 
 def test_only_returns_no_info_when_internet_is_unavailable():
     retriever = FakeRetriever(["texto sin relación"])
-    google = FakeGoogleDocs("")
+    documents = FakeDocuments("")
     web = FakeWebSearch(available=False)
 
-    nodes = build_nodes(retriever, google, web)
+    nodes = build_nodes(retriever, documents, web)
     state = create_initial_state("Pregunta sin fuentes")
     result = nodes.retrieve_docs_node(state)
     assert result["source"] == "none"

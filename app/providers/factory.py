@@ -29,7 +29,6 @@ from app.providers.interfaces import (
 from app.providers.local import (
     ChromaVectorStore,
     DuckDuckGoWebSearchProvider,
-    GoogleDocsDocumentRepository,
     GoogleSheetsInventoryRepository,
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
@@ -99,8 +98,6 @@ def get_inventory_repository(config=None) -> InventoryRepository:
 def get_document_repository(config=None) -> DocumentRepository:
     config = config or default_settings
 
-    if config.DOCS_BACKEND == DocumentsBackends.GOOGLE_DOCS:
-        return GoogleDocsDocumentRepository(config)
     if config.DOCS_BACKEND == DocumentsBackends.S3:
         return S3DocumentRepository(settings=config)
     if config.DOCS_BACKEND == DocumentsBackends.NONE:

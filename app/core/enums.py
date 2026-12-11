@@ -37,7 +37,6 @@ class InventoryBackends(StrEnum):
     NONE: str = "none"
 
 class DocumentsBackends(StrEnum):
-    GOOGLE_DOCS: str = "google_docs"
     S3: str = "s3"
     NONE: str = "none"
 

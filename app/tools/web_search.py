@@ -1,7 +1,7 @@
 """
 Búsqueda en Internet como último recurso de la cascada de conocimiento.
 
-Se usa cuando la Vector DB y Google Docs no ofrecen información suficiente.
+Se usa cuando la Vector DB y los documentos S3 no ofrecen información suficiente.
 """
 
 import logging

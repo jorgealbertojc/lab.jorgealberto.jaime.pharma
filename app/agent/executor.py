@@ -54,7 +54,7 @@ class AgentExecutor:
         self.nodes = AgentNodes(
             retriever=retriever,
             inventory=inventory,
-            google_docs=get_document_repository(settings),
+            document_repository=get_document_repository(settings),
             web_search=get_web_search_provider(settings),
         )
         self.formatter = ResponseFormatter()

@@ -22,3 +22,13 @@ output "documents_dlq_url" {
   description = "URL de la dead-letter queue."
   value       = aws_sqs_queue.documents_dlq.id
 }
+
+output "inventory_table" {
+  description = "Nombre de la tabla DynamoDB de inventario."
+  value       = aws_dynamodb_table.inventory.name
+}
+
+output "inventory_table_arn" {
+  description = "ARN de la tabla DynamoDB de inventario."
+  value       = aws_dynamodb_table.inventory.arn
+}

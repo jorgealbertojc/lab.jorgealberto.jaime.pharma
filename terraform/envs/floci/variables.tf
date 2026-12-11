@@ -50,3 +50,9 @@ variable "sqs_max_receive_count" {
   type        = number
   default     = 5
 }
+
+variable "inventory_table" {
+  description = "Tabla DynamoDB de inventario."
+  type        = string
+  default     = "pharma-inventory"
+}

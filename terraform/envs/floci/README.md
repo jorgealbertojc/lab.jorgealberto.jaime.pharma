@@ -1,9 +1,10 @@
 # Terraform para Floci
 
-Configuración mínima para los recursos de la Fase 3: bucket S3 de documentos,
-cola SQS de eventos, DLQ y notificación `S3 -> SQS`.
+Configuración para los recursos de las fases 3 y 4: bucket S3 de documentos,
+cola SQS de eventos, DLQ, notificación `S3 -> SQS` y tabla DynamoDB de
+inventario con sus GSIs.
 
-Los recursos de DynamoDB, OpenSearch y ElastiCache siguen creándose con
+Los recursos de OpenSearch y ElastiCache siguen creándose con
 `scripts/floci/bootstrap.sh` hasta sus fases correspondientes.
 
 ## Uso
@@ -21,7 +22,7 @@ El estado es local (`terraform.tfstate`) y está gitignoreado.
 
 ## Recursos ya creados por bootstrap
 
-Si `bootstrap.sh` ya creó el bucket y las colas, Terraform fallará al
+Si `bootstrap.sh` ya creó el bucket, las colas o la tabla, Terraform fallará al
 intentarlos crear. En un Floci local se puede optar por:
 
 1. Recrear el entorno desde cero: `./scripts/floci/reset.sh` y después
@@ -35,9 +36,12 @@ terraform import aws_s3_bucket_server_side_encryption_configuration.documents ph
 terraform import aws_s3_bucket_lifecycle_configuration.documents pharma-docs
 terraform import aws_s3_bucket_notification.documents pharma-docs
 terraform import aws_sqs_queue.documents_dlq \
-  http://localhost:4566/000000000000/pharma-docs-events-dlq
+  https://sqs.us-east-1.amazonaws.com/000000000000/pharma-docs-events-dlq
 terraform import aws_sqs_queue.documents \
-  http://localhost:4566/000000000000/pharma-docs-events
+  https://sqs.us-east-1.amazonaws.com/000000000000/pharma-docs-events
+terraform import aws_sqs_queue_policy.documents \
+  https://sqs.us-east-1.amazonaws.com/000000000000/pharma-docs-events
+terraform import aws_dynamodb_table.inventory pharma-inventory
 ```
 
 Después de importar, revisar `terraform plan` antes de aplicar.

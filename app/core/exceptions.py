@@ -47,7 +47,7 @@ class ConfigurationError(AppException):
 class ServiceConnectionError(AppException):
     """
     Error al conectar con un servicio externo.
-    Ej: Pinecone, Redis, Google Sheets, Ollama.
+    Ej: DynamoDB, Redis, Ollama.
     """
     pass
 
@@ -111,7 +111,7 @@ class IndexingError(RAGError):
 
 class InventoryError(AppException):
     """
-    Error al interactuar con el inventario (Google Sheets o caché).
+    Error al interactuar con el inventario (DynamoDB o caché).
     """
     pass
 

@@ -83,16 +83,10 @@ class Settings(BaseSettings):
     WEB_SEARCH_MEDICAL_ONLY: bool = True
 
     # ------------------------------------------------------------
-    # Google Sheets (Inventario)
-    # ------------------------------------------------------------
-    GOOGLE_APPLICATION_CREDENTIALS: str = ""  # Ruta al archivo JSON de la cuenta de servicio
-    SPREADSHEET_ID: str = ""                  # ID del documento de Google Sheets
-
-    # ------------------------------------------------------------
     # Migración AWS: entorno y feature flags
     #
     # Los valores por defecto apuntan a Floci y a los adaptadores ya
-    # validados (Chroma, S3, Google Sheets, DuckDuckGo). Los backends AWS
+    # validados (Chroma, S3, DynamoDB, DuckDuckGo). Los backends AWS
     # restantes se activan por bandera en su fase.
     # ------------------------------------------------------------
     APP_ENV: Environments = Environments.FLOCI
@@ -113,8 +107,9 @@ class Settings(BaseSettings):
     OPENSEARCH_INDEX: str = "pharma_docs_nomic_768"
     OPENSEARCH_DOMAIN: str = "pharma-docs"
 
-    INVENTORY_BACKEND: InventoryBackends = InventoryBackends.GOOGLE_SHEETS
-    DYNAMODB_INVENTORY_TABLE: str = ""
+    INVENTORY_BACKEND: InventoryBackends = InventoryBackends.DYNAMODB
+    DYNAMODB_INVENTORY_TABLE: str = "pharma-inventory"
+    INVENTORY_CACHE_TTL_SECONDS: int = 30
 
     DOCS_BACKEND: DocumentsBackends = DocumentsBackends.S3
     S3_DOCUMENTS_BUCKET: str = "pharma-docs"

@@ -3,7 +3,8 @@
 #
 # Recursos:
 #   - S3: bucket de documentos con versionado y cifrado SSE-S3.
-#   - DynamoDB: tabla de inventario con GSIs por nombre y categoría.
+#   - DynamoDB: tabla de inventario (PK codigo + SK lote) con GSIs por
+#     producto y categoría.
 #   - OpenSearch: dominio con un nodo.
 #   - ElastiCache: replication group Valkey.
 #   - SSM Parameter Store y Secrets Manager: configuración local.
@@ -138,20 +139,42 @@ echo "SQS: cola '${SQS_QUEUE}' con DLQ '${SQS_DLQ}' y notificación S3 configura
 # DynamoDB
 # ------------------------------------------------------------
 if aws_cli dynamodb describe-table --table-name "${TABLE}" >/dev/null 2>&1; then
+  HASH_KEY="$(aws_cli dynamodb describe-table --table-name "${TABLE}" \
+    --query 'Table.KeySchema[?KeyType==`HASH`].AttributeName | [0]' \
+    --output text)"
+  if [[ "${HASH_KEY}" != "codigo" ]]; then
+    COUNT="$(aws_cli dynamodb scan --table-name "${TABLE}" --select COUNT \
+      --query 'Count' --output text)"
+    if [[ "${COUNT}" == "0" ]]; then
+      echo "DynamoDB: tabla '${TABLE}' con esquema antiguo y vacía; recreando."
+      aws_cli dynamodb delete-table --table-name "${TABLE}" >/dev/null
+      aws_cli dynamodb wait table-not-exists --table-name "${TABLE}" || true
+    else
+      echo "DynamoDB: la tabla '${TABLE}' tiene esquema antiguo y ${COUNT} registros." >&2
+      echo "Migra los datos y recrea la tabla (PK codigo + SK lote)." >&2
+      exit 1
+    fi
+  fi
+fi
+
+if aws_cli dynamodb describe-table --table-name "${TABLE}" >/dev/null 2>&1; then
   echo "DynamoDB: tabla '${TABLE}' ya existe."
 else
   aws_cli dynamodb create-table \
     --table-name "${TABLE}" \
     --attribute-definitions \
-      AttributeName=product_id,AttributeType=S \
-      AttributeName=name,AttributeType=S \
-      AttributeName=category,AttributeType=S \
-    --key-schema AttributeName=product_id,KeyType=HASH \
+      AttributeName=codigo,AttributeType=S \
+      AttributeName=lote,AttributeType=S \
+      AttributeName=producto,AttributeType=S \
+      AttributeName=categoria,AttributeType=S \
+    --key-schema \
+      AttributeName=codigo,KeyType=HASH \
+      AttributeName=lote,KeyType=RANGE \
     --global-secondary-indexes \
-      '[{"IndexName":"name-index","KeySchema":[{"AttributeName":"name","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}},{"IndexName":"category-index","KeySchema":[{"AttributeName":"category","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}}]' \
+      '[{"IndexName":"producto-index","KeySchema":[{"AttributeName":"producto","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}},{"IndexName":"categoria-index","KeySchema":[{"AttributeName":"categoria","KeyType":"HASH"}],"Projection":{"ProjectionType":"ALL"}}]' \
     --billing-mode PAY_PER_REQUEST >/dev/null
   aws_cli dynamodb wait table-exists --table-name "${TABLE}" || true
-  echo "DynamoDB: tabla '${TABLE}' creada con GSIs name-index y category-index."
+  echo "DynamoDB: tabla '${TABLE}' creada con PK codigo + SK lote y GSIs producto-index y categoria-index."
 fi
 
 # ------------------------------------------------------------

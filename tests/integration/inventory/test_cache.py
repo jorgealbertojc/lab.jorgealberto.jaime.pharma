@@ -1,10 +1,8 @@
 """
 Tests de integración para InventoryCache.
 
-Requiere:
-- Variables de entorno GOOGLE_APPLICATION_CREDENTIALS y SPREADSHEET_ID definidas.
-- Redis en ejecución (host/port de settings).
-- La hoja 'INV-TI.RE' debe existir y contener inventario.
+Requiere Redis en ejecución (host/port de settings). Usa un inventario
+sintético, sin depender de Google Sheets.
 """
 
 import pytest
@@ -14,8 +12,27 @@ from typing import Iterator
 
 from app.core.config import settings
 from app.inventory.cache import InventoryCache
-from app.inventory.client import InventoryClient
-from app.inventory.schema import Inventario
+from app.inventory.schema import Inventario, Medicamento
+
+
+def _sample_inventory() -> Inventario:
+    return Inventario(
+        medicamentos=[
+            Medicamento(
+                codigo="7501000000011",
+                lote="L-2401",
+                producto="IBUPROFENO 400 MG",
+                tipo_venta="LIBRE VENTA",
+                marca="GENÉRICO",
+                stock=10,
+                stock_real=8,
+                precio_compra=18.5,
+                precio_publico=35.0,
+                categoria="ANALGÉSICO",
+            )
+        ],
+        ultima_actualizacion="2026-01-01T00:00:00",
+    )
 
 
 @pytest.fixture(scope="function")
@@ -72,14 +89,13 @@ class TestInventoryCache:
         inventory_cache: InventoryCache,
     ) -> None:
         """
-        Given: Un inventario obtenido desde Google Sheets.
+        Given: Un inventario sintético.
         When: Se guarda en caché y luego se recupera.
         Then: El objeto recuperado es una instancia de Inventario con datos.
         """
         # Given
         cache = inventory_cache
-        client = InventoryClient(sheet_name="INV-TI.RE")
-        inventario = client.fetch_inventory()
+        inventario = _sample_inventory()
 
         # When
         success = cache.set(inventario)
@@ -104,8 +120,7 @@ class TestInventoryCache:
         """
         # Given
         cache = inventory_cache
-        client = InventoryClient(sheet_name="INV-TI.RE")
-        inventario = client.fetch_inventory()
+        inventario = _sample_inventory()
         cache.set(inventario)
 
         # When
@@ -134,8 +149,7 @@ class TestInventoryCache:
             key=cache_key,
             ttl=1,
         )
-        client = InventoryClient(sheet_name="INV-TI.RE")
-        inventario = client.fetch_inventory()
+        inventario = _sample_inventory()
         cache.set(inventario)
 
         # When

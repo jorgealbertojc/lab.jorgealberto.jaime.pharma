@@ -38,10 +38,10 @@ from app.providers.interfaces import (
     VectorStore,
     WebSearchProvider,
 )
+from app.providers.dynamodb_inventory import DynamoDBInventoryRepository
 from app.providers.local import (
     ChromaVectorStore,
     DuckDuckGoWebSearchProvider,
-    GoogleSheetsInventoryRepository,
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
 )
@@ -76,9 +76,20 @@ class FakeRetriever:
         return []
 
 
-class FakeInventoryClient:
-    def fetch_inventory(self):
-        return Inventario(medicamentos=[], ultima_actualizacion="2026-01-01")
+class FakeDynamoDBTable:
+    def __init__(self, items=None):
+        self.items = list(items or [])
+
+    def scan(self, **kwargs):
+        return {"Items": list(self.items)}
+
+
+class FakeDynamoDBResource:
+    def __init__(self, table):
+        self._table = table
+
+    def Table(self, name):
+        return self._table
 
 
 class FakeS3Paginator:
@@ -136,13 +147,28 @@ def test_chroma_vector_store_contract_delegates():
     assert fake.queries == ["ibuprofeno"]
 
 
-def test_google_sheets_inventory_repository_contract_delegates():
-    repo = GoogleSheetsInventoryRepository(client=FakeInventoryClient())
+def test_dynamodb_inventory_repository_contract():
+    item = {
+        "codigo": "123",
+        "lote": "L1",
+        "producto": "Ibuprofeno",
+        "tipo_venta": "LIBRE VENTA",
+        "marca": "Genérico",
+        "stock": 10,
+        "stock_real": 8,
+        "precio_compra": 1.5,
+        "precio_publico": 2.5,
+    }
+    repo = DynamoDBInventoryRepository(
+        settings=_settings(DYNAMODB_INVENTORY_TABLE="pharma-inventory"),
+        client=FakeDynamoDBResource(FakeDynamoDBTable([item])),
+    )
 
     assert isinstance(repo, InventoryRepository)
     inventory = repo.fetch_inventory()
     assert isinstance(inventory, Inventario)
-    assert inventory.medicamentos == []
+    assert len(inventory.medicamentos) == 1
+    assert inventory.medicamentos[0].codigo == "123"
 
 
 def test_s3_document_repository_contract():
@@ -170,7 +196,7 @@ def test_factory_respects_local_flags():
         LLM_PROVIDER=LLMProviders.OLLAMA,
         EMBEDDINGS_PROVIDER=EmbeddingsProviders.OLLAMA,
         VECTOR_BACKEND=VectorBackends.CHROMA,
-        INVENTORY_BACKEND=InventoryBackends.GOOGLE_SHEETS,
+        INVENTORY_BACKEND=InventoryBackends.DYNAMODB,
         DOCS_BACKEND=DocumentsBackends.S3,
         S3_DOCUMENTS_BUCKET="pharma-docs",
         WEB_SEARCH_BACKEND=WebSearchBackends.DUCKDUCKGO,

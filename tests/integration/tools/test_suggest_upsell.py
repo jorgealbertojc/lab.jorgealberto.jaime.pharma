@@ -2,24 +2,13 @@
 """
 Tests de integración para SuggestUpsell.
 
-Requiere:
-- Variables de entorno GOOGLE_APPLICATION_CREDENTIALS y SPREADSHEET_ID definidas.
-- Conexión a Google Sheets para obtener el inventario real.
-- No requiere Pinecone (a menos que se pase search_docs, pero no se usa en estos tests).
+Usan el inventario sintético de `data/inventory_sample_synthetic.csv`.
 """
 
 import pytest
 
-from app.inventory.client import InventoryClient
 from app.inventory.schema import Inventario
 from app.tools.suggest_upsell import SuggestUpsell
-
-
-@pytest.fixture(scope="module")
-def inventario_real() -> Inventario:
-    """Obtiene el inventario real desde Google Sheets una sola vez por módulo."""
-    client = InventoryClient(sheet_name="INV-TI.RE")
-    return client.fetch_inventory()
 
 
 @pytest.fixture(scope="function")
@@ -97,8 +86,7 @@ class TestSuggestUpsell:
         # Given
         searcher = suggester
         # Elegir un medicamento que sabemos tiene categoría o marca para forzar relacionados
-        # Usamos un código conocido: "7501075710250" (ACETIF / PARACETAMOL)
-        query = "ACETIF"
+        query = "IBUPROFENO"
 
         # When
         result = searcher.suggest(query)
@@ -132,9 +120,8 @@ class TestSuggestUpsell:
         searcher = suggester
         # Buscar un producto que probablemente no tenga relacionados
         # Por ejemplo, un producto con categoría nula o única
-        # Usamos un código de un producto que vimos en el CSV que tiene categoría vacía
-        # "759684031250" (ACEITE CLASICO DE RICINO) - categoría vacía
-        query = "ACEITE CLASICO DE RICINO"
+        # METFORMINA tiene categoría y marca únicas en el inventario sintético.
+        query = "METFORMINA"
 
         # When
         result = searcher.suggest(query)
@@ -152,8 +139,8 @@ class TestSuggestUpsell:
         """
         # Given
         searcher = suggester
-        # Elegir un producto con muchos relacionados (ej. "JALOMA" tiene muchos)
-        query = "JALOMA"
+        # GENÉRICO agrupa varios productos, por lo que hay muchos relacionados.
+        query = "GENÉRICO"
 
         # When
         result = searcher.suggest(query)

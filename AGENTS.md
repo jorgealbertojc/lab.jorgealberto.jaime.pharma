@@ -176,7 +176,7 @@ docker compose logs -f aws_floci
 # Scripts de Floci
 ./scripts/floci/up.sh       # levanta y espera healthcheck
 ./scripts/floci/status.sh   # estado y recursos
-./scripts/floci/smoke.sh    # S3 + DynamoDB de ida y vuelta
+./scripts/floci/smoke.sh    # S3 + SQS + DynamoDB de ida y vuelta
 ./scripts/floci/down.sh     # detiene sin borrar datos
 ./scripts/floci/reset.sh    # borra contenedor y volumen (pide confirmación)
 ```
@@ -207,7 +207,7 @@ docker compose logs -f aws_floci
 | `app/ingestion/worker.py` | Worker que reindexa altas y elimina bajas |
 | `app/ingestion/indexer.py` | Indexación incremental por documento en Chroma |
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
-| `app/inventory/client.py` | Cliente de inventario (Google Sheets actualmente) |
+| `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/inventory/cache.py` | Caché de inventario en Redis |
 | `app/memory/persistent.py` | Memoria conversacional en Redis |
 | `app/core/config.py` | Configuración con `pydantic-settings`, feature flags y validación de backends |
@@ -216,6 +216,7 @@ docker compose logs -f aws_floci
 | `app/providers/factory.py` | Selección de adaptador según feature flags |
 | `app/providers/s3_documents.py` | Repositorio documental S3 |
 | `app/providers/sqs.py` | Cola SQS del pipeline de ingesta |
+| `scripts/load_inventory.py` | Carga idempotente de inventario a DynamoDB |
 | `app/entrypoints/cli.py` | CLI de una consulta e interactivo |
 | `app/entrypoints/api.py` | API FastAPI |
 | `docker-compose.yml` | Servicios locales actuales y servicio `aws_floci` de la migración |
@@ -259,9 +260,9 @@ docker compose logs -f aws_floci
    Si se detecta, avisar y caer al proveedor local.
 9. **No implementar KB como si existiera en Floci.** Usar fake/contrato y dejar
    el adaptador real listo para staging.
-10. **No eliminar Google Sheets hasta que DynamoDB esté validado.**
-    Google Docs ya se eliminó tras validar el pipeline S3 → SQS → worker.
-    La eliminación de Sheets es parte de la Fase 4, no un atajo previo.
+10. **Google Docs y Google Sheets ya se eliminaron.**
+    La cascada usa S3 y el inventario usa DynamoDB, ambos validados contra
+    Floci antes de retirar los adaptadores antiguos.
 11. **Prefijo `aws_` en Compose.**
     - Todo servicio nuevo de Docker Compose que se use para la migración debe
       llamarse `aws_<servicio>`.
@@ -342,8 +343,8 @@ Una tarea está terminada cuando:
 - Respuesta duplicada en el CLI.
 - Respuestas vacías del LLM por `max_tokens` insuficiente.
 - Ruido de warnings cuando la búsqueda web no devuelve resultados.
-- Fallo del agente cuando Google Sheets o S3 no están disponibles; ambas
-  fuentes deben degradar sin bloquear la respuesta.
+- Fallo del agente cuando DynamoDB o S3 no están disponibles; ambas fuentes
+  deben degradar sin bloquear la respuesta.
 - Uso de `requirements.txt` obsoleto: las dependencias se gestionan con
   `pyproject.toml` y `uv.lock`.
 - Servicio Pinecone residual en `docker-compose.yml`: no usarlo; su limpieza

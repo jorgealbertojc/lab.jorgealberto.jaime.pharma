@@ -26,10 +26,10 @@ from app.providers.interfaces import (
     VectorStore,
     WebSearchProvider,
 )
+from app.providers.dynamodb_inventory import DynamoDBInventoryRepository
 from app.providers.local import (
     ChromaVectorStore,
     DuckDuckGoWebSearchProvider,
-    GoogleSheetsInventoryRepository,
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
 )
@@ -82,12 +82,8 @@ def get_vector_store(config=None, k: int = 4, search_type=None) -> VectorStore:
 def get_inventory_repository(config=None) -> InventoryRepository:
     config = config or default_settings
 
-    if config.INVENTORY_BACKEND == InventoryBackends.GOOGLE_SHEETS:
-        return GoogleSheetsInventoryRepository(config)
     if config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB:
-        raise ConfigurationError(
-            _PENDING.format(backend="DynamoDB inventory (fase 4)")
-        )
+        return DynamoDBInventoryRepository(config)
     if config.INVENTORY_BACKEND == InventoryBackends.NONE:
         return _EmptyInventoryRepository()
     raise ConfigurationError(

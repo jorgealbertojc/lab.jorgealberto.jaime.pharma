@@ -2,26 +2,15 @@
 """
 Tests de integración para SearchInventory.
 
-Requiere conexión a Google Sheets para obtener el inventario real.
+Usan el inventario sintético de `data/inventory_sample_synthetic.csv`.
 Estos tests verifican que la herramienta de búsqueda funcione correctamente
-con datos reales del inventario.
+con datos representativos del inventario.
 """
 
 import pytest
 
-from app.inventory.client import InventoryClient
 from app.inventory.schema import Inventario
 from app.tools.search_inventory import SearchInventory
-
-
-@pytest.fixture(scope="module")
-def inventario_real() -> Inventario:
-    """
-    Obtiene el inventario real desde Google Sheets.
-    Se ejecuta una sola vez por módulo para evitar múltiples llamadas a la API.
-    """
-    client = InventoryClient(sheet_name="INV-TI.RE")
-    return client.fetch_inventory()
 
 
 class TestSearchInventory:
@@ -53,7 +42,7 @@ class TestSearchInventory:
         # Given
         searcher = SearchInventory(inventario_real)
         # Código conocido del archivo CSV de ejemplo
-        codigo_conocido = "7501075710250"  # ACETIF / PARACETAMOL
+        codigo_conocido = "7501000000028"  # PARACETAMOL 500 MG
 
         # When
         results = searcher.search(codigo_conocido)
@@ -65,12 +54,12 @@ class TestSearchInventory:
     def test_search_by_marca(self, inventario_real: Inventario) -> None:
         """
         Given: Un inventario real.
-        When: Se busca por nombre de marca (ej. "JALOMA").
+        When: Se busca por nombre de marca (ej. "GENÉRICO").
         Then: Se obtienen medicamentos de esa marca.
         """
         # Given
         searcher = SearchInventory(inventario_real)
-        marca = "JALOMA"
+        marca = "GENÉRICO"
 
         # When
         results = searcher.search(marca)
@@ -83,19 +72,19 @@ class TestSearchInventory:
     def test_search_by_category(self, inventario_real: Inventario) -> None:
         """
         Given: Un inventario real.
-        When: Se busca por categoría "ANTIGRIPALES".
+        When: Se busca por categoría "ANALGÉSICO".
         Then: Se obtienen medicamentos de esa categoría.
         """
         # Given
         searcher = SearchInventory(inventario_real)
 
         # When
-        results = searcher.search_by_category("ANTIGRIPALES")
+        results = searcher.search_by_category("ANALGÉSICO")
 
         # Then
-        assert len(results) > 0, "Debería haber al menos un medicamento en la categoría ANTIGRIPALES"
+        assert len(results) > 0, "Debería haber al menos un medicamento en la categoría ANALGÉSICO"
         for med in results:
-            assert med.categoria == "ANTIGRIPALES", f"Categoría: {med.categoria}"
+            assert med.categoria == "ANALGÉSICO", f"Categoría: {med.categoria}"
 
     def test_search_no_results(self, inventario_real: Inventario) -> None:
         """
@@ -147,14 +136,14 @@ class TestSearchInventory:
     def test_search_by_category_and_format(self, inventario_real: Inventario) -> None:
         """
         Given: Un inventario real.
-        When: Se busca categoría "ANTIGRIPALES" y se formatea como tabla.
+        When: Se busca categoría "ANALGÉSICO" y se formatea como tabla.
         Then: El resultado es un string con tabla Markdown.
         """
         # Given
         searcher = SearchInventory(inventario_real)
 
         # When
-        result = searcher.search_by_category_and_format("ANTIGRIPALES", format_type="table")
+        result = searcher.search_by_category_and_format("ANALGÉSICO", format_type="table")
 
         # Then
         assert "|" in result, "El resultado debería contener una tabla Markdown"

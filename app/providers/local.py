@@ -1,12 +1,12 @@
 """
 Adaptadores locales de los proveedores.
 
-Todos delegan en las implementaciones actuales (Ollama, NVIDIA, Chroma,
-Google Sheets y DuckDuckGo). Los adaptadores AWS se añaden en sus fases
-correspondientes; S3 vive en `s3_documents.py`.
+Todos delegan en las implementaciones actuales (Ollama, NVIDIA, Chroma y
+DuckDuckGo). Los adaptadores AWS viven en sus módulos (`s3_documents.py`,
+`dynamodb_inventory.py`, `sqs.py`).
 
-Las construcciones pesadas (Chroma, Google, red) son perezosas para que
-importar o instanciar un adaptador no dependa de servicios externos.
+Las construcciones pesadas (Chroma, red) son perezosas para que importar o
+instanciar un adaptador no dependa de servicios externos.
 """
 
 import logging
@@ -19,7 +19,6 @@ from langchain_ollama import ChatOllama, OllamaEmbeddings
 from langchain_nvidia_ai_endpoints import ChatNVIDIA
 
 from app.core.config import settings as default_settings
-from app.inventory.schema import Inventario
 
 logger = logging.getLogger(__name__)
 
@@ -154,30 +153,6 @@ class ChromaVectorStore:
 
     def retrieve_with_relevance(self, query: str):
         return self._build().retrieve_with_relevance(query)
-
-
-class GoogleSheetsInventoryRepository:
-    """Adaptador del inventario actual en Google Sheets."""
-
-    def __init__(
-        self,
-        settings=None,
-        sheet_name: str = "INV-TI.RE",
-        client=None,
-    ):
-        self.settings = settings or default_settings
-        self.sheet_name = sheet_name
-        self._client = client
-
-    def fetch_inventory(self) -> Inventario:
-        if self._client is None:
-            from app.inventory.client import InventoryClient
-
-            self._client = InventoryClient(
-                settings=self.settings,
-                sheet_name=self.sheet_name,
-            )
-        return self._client.fetch_inventory()
 
 
 class DuckDuckGoWebSearchProvider:

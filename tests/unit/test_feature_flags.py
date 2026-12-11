@@ -41,7 +41,7 @@ def test_safe_local_defaults():
     assert config.COMPUTE_MODE == ComputeModes.LOCAL
     assert config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA
     assert config.VECTOR_BACKEND == VectorBackends.CHROMA
-    assert config.INVENTORY_BACKEND == InventoryBackends.GOOGLE_SHEETS
+    assert config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB
     assert config.DOCS_BACKEND == DocumentsBackends.S3
     assert config.AWS_ENDPOINT_URL == "http://localhost:4566"
     assert config.WEB_SEARCH_BACKEND == WebSearchBackends.DUCKDUCKGO
@@ -123,6 +123,7 @@ def test_staging_requires_mandatory_resources():
         EMBEDDINGS_PROVIDER=EmbeddingsProviders.BEDROCK,
         VECTOR_BACKEND=VectorBackends.OPENSEARCH,
         INVENTORY_BACKEND=InventoryBackends.DYNAMODB,
+        DYNAMODB_INVENTORY_TABLE="",
         DOCS_BACKEND=DocumentsBackends.S3,
         S3_DOCUMENTS_BUCKET="",
         WEB_SEARCH_BACKEND=WebSearchBackends.BEDROCK_KB,

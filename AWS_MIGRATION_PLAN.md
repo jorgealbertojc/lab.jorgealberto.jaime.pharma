@@ -381,9 +381,10 @@ Estructura actual:
 ```text
 terraform/envs/floci/
   provider.tf                 # provider AWS con endpoints de Floci
-  variables.tf                # entorno, bucket, colas, prefijo
+  variables.tf                # entorno, bucket, colas, tabla de inventario
   documents.tf                # S3 + SQS + DLQ + política + notificación
-  outputs.tf                  # bucket y URLs/ARNs de colas
+  inventory.tf                # DynamoDB: tabla y GSIs
+  outputs.tf                  # bucket, colas y tabla
   terraform.tfvars.example
   README.md                   # uso e importación de recursos existentes
 ```
@@ -518,16 +519,33 @@ documento → eliminar fragmentos. Google Docs fue eliminado y la cascada usa S3
 
 ### Fase 4 — Inventario en DynamoDB
 
-1. Terraform: tabla `pharma-inventory` con PK `product_id` y GSIs por
-   `name`/`category`.
-2. Script de carga desde CSV/Excel en S3.
+Decisiones cerradas:
+
+- Clave primaria compuesta **`codigo` + `lote`** para conservar varios lotes del
+  mismo producto. Si falta el lote se usa `SIN-LOTE`.
+- GSIs `producto-index` y `categoria-index`.
+- Datos de prueba **sintéticos** hasta disponer de un export real.
+
+Pasos:
+
+1. Terraform: tabla `pharma-inventory` con PK `codigo`, SK `lote` y GSIs por
+   `producto`/`categoria`.
+2. Script de carga desde CSV local o en S3 (`scripts/load_inventory.py`).
 3. Implementar `DynamoDBInventoryRepository`.
-4. Migrar datos actuales de Google Sheets.
-5. Eliminar el cliente de Google Sheets.
-6. Mantener caché en ElastiCache (Fase 6) o caché en proceso como transición.
+4. Cargar datos de inventario (sintéticos hasta tener el export real).
+5. Eliminar el cliente de Google Sheets y sus credenciales.
+6. Caché en proceso con TTL como transición; ElastiCache llega en la Fase 6.
 
 **Tests:** CRUD, Query por GSI, Scan paginado, carga idempotente, inventario
 vacío manejado sin romper al agente.
+
+**Estado:** completo contra Floci, incluida IaC. Terraform gestiona la tabla
+`pharma-inventory`, `DynamoDBInventoryRepository` implementa lectura, CRUD y
+consultas por GSI, `scripts/load_inventory.py` carga CSV idempotente y el
+inventario sintético de `data/inventory_sample_synthetic.csv` está cargado.
+Google Sheets y sus credenciales fueron eliminados; `INVENTORY_BACKEND=dynamodb`
+es el valor por defecto. Validado: 12 registros, dos lotes del mismo código,
+consulta por categoría/producto y borrado.
 
 ### Fase 5 — Vector DB OpenSearch
 

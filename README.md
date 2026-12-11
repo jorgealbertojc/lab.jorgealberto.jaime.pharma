@@ -10,7 +10,7 @@
 |--------|-------------|
 | **Core** | Configuración centralizada (`pydantic-settings`), modelos de datos y jerarquía de excepciones personalizadas. |
 | **RAG** | Indexación y recuperación en `Chroma` con embeddings de `Ollama` (similitud, MMR y umbral de relevancia). |
-| **Inventory** | Cliente para Google Sheets, caché en Redis, modelos Pydantic y orquestador de actualizaciones. |
+| **Inventory** | Inventario en DynamoDB, caché en proceso/Redis y modelos Pydantic. |
 | **Memory** | Memoria conversacional en RAM y persistente (Redis) con límites de mensajes y tokens. |
 | **Tools** | Herramientas de formateo, inventario, búsqueda documental y búsqueda en Internet. |
 | **Ingesta** | Pipeline `S3 → SQS → worker` con reindexación y borrado idempotente. |
@@ -60,9 +60,10 @@ REDIS_PORT=6379
 REDIS_DB_INDEX=0
 REDIS_TTL_SECONDS=3600
 
-# Google Sheets
-GOOGLE_APPLICATION_CREDENTIALS=./credentials/google-sheets-key.json
-SPREADSHEET_ID=1YdwowSe3lofJOV7mx1M6grMJEmWTAJ0kW1GfS239NBM
+# Inventario (DynamoDB / Floci)
+INVENTORY_BACKEND=dynamodb
+DYNAMODB_INVENTORY_TABLE=pharma-inventory
+INVENTORY_CACHE_TTL_SECONDS=30
 ```
 
 ---
@@ -119,16 +120,19 @@ uv run python scripts/ingest_worker.py --once
 # Reindexación completa desde S3
 uv run python scripts/reindex_documents.py --clear
 
+# Cargar inventario sintético en DynamoDB (idempotente)
+uv run python scripts/load_inventory.py data/inventory_sample_synthetic.csv --truncate
+
 # Detener sin borrar datos
 ./scripts/floci/down.sh
 ```
 
 La configuración local de la migración está en `.env.floci.example`. Terraform
-gestiona el bucket S3 y la cola SQS con su notificación; `bootstrap.sh` crea el
-resto de recursos (DynamoDB, OpenSearch, ElastiCache, SSM y secretos). Ver
-`terraform/envs/floci/README.md` para importar recursos creados por el bootstrap.
-Los documentos usan S3 por defecto; Chroma sigue siendo la base vectorial hasta
-la Fase 5 y Google Sheets sigue activo hasta la Fase 4.
+gestiona el bucket S3, la cola SQS con su notificación y la tabla DynamoDB;
+`bootstrap.sh` crea el resto de recursos (OpenSearch, ElastiCache, SSM y
+secretos). Ver `terraform/envs/floci/README.md` para importar recursos creados
+por el bootstrap. Los documentos usan S3 y el inventario usa DynamoDB por
+defecto; Chroma sigue siendo la base vectorial hasta la Fase 5.
 
 ---
 
@@ -225,7 +229,7 @@ app/
 ├── agent/          # Agente conversacional con LangGraph
 ├── core/           # Configuración, feature flags y excepciones
 ├── entrypoints/    # API REST y CLI
-├── inventory/      # Cliente Google Sheets, caché, modelos
+├── inventory/      # Modelos, caché y utilidades de inventario
 ├── memory/         # Memoria conversacional (RAM/Redis)
 ├── providers/      # Interfaces y adaptadores locales/AWS
 ├── rag/            # RAG: indexación, recuperación, embeddings
@@ -233,6 +237,7 @@ app/
 
 scripts/floci/      # up, down, status, smoke, reset, bootstrap
 scripts/upload_documents.py  # carga idempotente de documents/ a S3
+scripts/load_inventory.py    # carga idempotente de inventario a DynamoDB
 ```
 
 ---
@@ -242,10 +247,10 @@ scripts/upload_documents.py  # carga idempotente de documents/ a S3
 - **LangChain**, **LangGraph** – Orquestación de agentes y RAG
 - **Pydantic v2** – Validación y configuración
 - **FastAPI** – API REST
-- **Pinecone** – Índice vectorial local
+- **Chroma** – Índice vectorial local
 - **Redis** – Caché y memoria persistente
 - **Ollama** – Modelos LLM locales
-- **Google Sheets API** – Inventario en tiempo real
+- **DynamoDB** – Inventario; **S3** – documentos; **SQS** – eventos
 - **pytest** – Tests unitarios e integración
 
 ---

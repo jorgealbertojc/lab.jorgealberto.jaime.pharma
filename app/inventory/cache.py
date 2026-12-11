@@ -2,8 +2,8 @@
 Caché para el inventario usando Redis.
 
 Permite almacenar el inventario completo en Redis para reducir
-las llamadas a la API de Google Sheets. La caché se invalida
-mediante TTL (time-to-live) o manualmente.
+las lecturas a DynamoDB. La caché se invalida mediante TTL
+(time-to-live) o manualmente.
 """
 
 import json

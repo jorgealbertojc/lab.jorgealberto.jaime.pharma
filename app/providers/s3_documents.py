@@ -29,11 +29,17 @@ _TEXT_EXTENSIONS = (".txt", ".md", ".markdown", ".csv", ".json", ".log")
 class S3DocumentRepository:
     """Adaptador de documentos en S3."""
 
-    def __init__(self, settings=None, client=None, bucket: Optional[str] = None):
+    def __init__(
+        self,
+        settings=None,
+        client=None,
+        bucket: Optional[str] = None,
+        prefix: Optional[str] = None,
+    ):
         self.settings = settings or default_settings
         self._client = client
         self.bucket = bucket or self.settings.S3_DOCUMENTS_BUCKET
-        self.prefix = self.settings.S3_DOCUMENTS_PREFIX or ""
+        self.prefix = self.settings.S3_DOCUMENTS_PREFIX if prefix is None else prefix
         self.max_results = self.settings.S3_DOCS_MAX_RESULTS
         self.max_bytes = self.settings.S3_DOCS_MAX_BYTES
 

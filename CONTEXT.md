@@ -34,8 +34,8 @@ local con **Floci**.
 - `master` debe considerarse estable; la migración AWS se hace en
   `feature/aws-migration`.
 - Floci (`aws_floci`), Ollama y Chroma están levantados y sanos.
-- Última ejecución conocida de tests: **133 passed** (`tests/unit` +
-  `tests/contract`) y **2 passed** de integración contra Floci.
+- Última ejecución conocida de tests: **145 passed** (`tests/unit` +
+  `tests/contract`) y **4 passed** de integración contra Floci.
 - `documents/libro_farmacia_utf8.txt` está en `s3://pharma-docs/corpus/` y
   reindexado en Chroma, colección `pharma_docs`, **94 fragmentos**.
 - `requirements.txt` está **sin trackear** y contiene un paquete incorrecto
@@ -55,8 +55,13 @@ local con **Floci**.
   cola SQS con DLQ y notificación S3, tabla DynamoDB, dominio OpenSearch,
   replication group ElastiCache, parámetros SSM y un secreto placeholder.
 - `terraform/envs/floci/` gestiona con IaC el bucket S3 (versionado, cifrado y
-  lifecycle), la cola SQS con DLQ, la política y la notificación `S3 → SQS`.
-  `terraform fmt/validate/plan` pasan y el plan converge sin cambios.
+  lifecycle), la cola SQS con DLQ, la política, la notificación `S3 → SQS` y la
+  tabla DynamoDB de inventario con sus GSIs. `terraform fmt/validate/plan` pasan
+  y el plan converge sin cambios.
+- `DynamoDBInventoryRepository` usa PK `codigo` + SK `lote` y GSIs
+  `producto-index`/`categoria-index`. `scripts/load_inventory.py` carga CSV
+  idempotente; `data/inventory_sample_synthetic.csv` tiene 12 productos y dos
+  lotes del mismo código.
 - Recursos Floci verificados: bucket `pharma-docs`, colas
   `pharma-docs-events` y `pharma-docs-events-dlq`, tabla `pharma-inventory`,
   dominio OpenSearch `pharma-docs` y replication group `pharma-cache`.
@@ -77,7 +82,7 @@ local con **Floci**.
 - `.env.floci.example` documenta los flags locales. `.env.floci` está
   gitignoreado.
 - `app/core/config.py` incorpora las feature flags. Los valores por defecto
-  apuntan a Floci y usan Chroma, S3, Google Sheets y DuckDuckGo.
+  apuntan a Floci y usan Chroma, S3, DynamoDB y DuckDuckGo.
   `validate_settings()` falla rápido si la combinación es inválida.
 - `app/providers/` define las interfaces (`interfaces.py`), los adaptadores
   locales (`local.py`), el adaptador S3 (`s3_documents.py`) y la fábrica por
@@ -101,7 +106,7 @@ local con **Floci**.
 | Caché inventario | Redis (`redis-py`) | Activo |
 | Memoria persistente | Redis | Activo |
 | Puente HTTP Redis | Webdis | Activo, se eliminará |
-| Inventario | Google Sheets (`gspread`) | Activo, se migrará a DynamoDB |
+| Inventario | DynamoDB (`boto3`) | Activo |
 | Documentos | S3 (`boto3`) con pipeline SQS | Activo |
 | Búsqueda web | DuckDuckGo (`ddgs`) + filtro de dominios | Activo |
 | API | FastAPI + Uvicorn | Activo |
@@ -236,8 +241,8 @@ Usuario → CLI / API
 ### 6.2. Responsabilidades
 
 - **S3**: documentos canónicos, CSV de inventario y artefactos de ingesta.
-- **DynamoDB**: inventario; PK por código de producto y GSIs por
-  nombre/categoría.
+- **DynamoDB**: inventario; PK `codigo` + SK `lote` y GSIs por
+  `producto`/`categoria`.
 - **OpenSearch**: corpus interno del agente. Búsqueda vectorial con metadatos.
 - **ElastiCache**: caché de inventario y memoria conversacional.
 - **Bedrock Llama**: generación de respuestas.
@@ -387,9 +392,9 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `app/rag/embeddings.py` | Embeddings Ollama |
 | `app/providers/s3_documents.py` | Repositorio documental S3 |
 | `app/ingestion/` | Eventos S3, worker y reindexación incremental |
-| `terraform/envs/floci/` | IaC de S3, SQS y notificación para Floci |
+| `terraform/envs/floci/` | IaC de S3, SQS y DynamoDB para Floci |
 | `app/tools/web_search.py` | Búsqueda web y filtro de dominios |
-| `app/inventory/client.py` | Cliente de inventario |
+| `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/inventory/cache.py` | Caché Redis |
 | `app/memory/persistent.py` | Memoria Redis |
 | `app/core/config.py` | Configuración |

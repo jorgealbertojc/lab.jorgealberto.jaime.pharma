@@ -32,7 +32,6 @@ class VectorBackends(StrEnum):
     OPENSEARCH: str = "opensearch"
 
 class InventoryBackends(StrEnum):
-    GOOGLE_SHEETS: str = "google_sheets"
     DYNAMODB: str = "dynamodb"
     NONE: str = "none"
 

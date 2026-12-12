@@ -45,6 +45,7 @@ def test_safe_local_defaults():
     assert config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB
     assert config.CACHE_BACKEND == CacheBackends.ELASTICACHE
     assert config.ELASTICACHE_REPLICATION_GROUP == "pharma-cache"
+    assert config.BEDROCK_STUB_FALLBACK is True
     assert config.DOCS_BACKEND == DocumentsBackends.S3
     assert config.AWS_ENDPOINT_URL == "http://localhost:4566"
     assert config.WEB_SEARCH_BACKEND == WebSearchBackends.DUCKDUCKGO
@@ -139,6 +140,17 @@ def test_floci_bedrock_requires_explicit_stub():
     errors = config.validate_backends()
 
     assert any("BEDROCK_LOCAL_STUB" in error for error in errors)
+
+
+def test_bedrock_requires_model_id():
+    config = _settings(
+        LLM_PROVIDER=LLMProviders.BEDROCK,
+        LLM_BEDROCK_MODEL_ID="",
+        BEDROCK_LOCAL_STUB=True,
+    )
+    errors = config.validate_backends()
+
+    assert any("LLM_BEDROCK_MODEL_ID" in error for error in errors)
 
 
 def test_staging_requires_mandatory_resources():

@@ -9,8 +9,6 @@ No hacen llamadas de red: las dependencias pesadas se inyectan como fakes.
 import time
 from pathlib import Path
 
-import pytest
-
 from app.core.config import Settings
 from app.core.enums import (
     CacheBackends,
@@ -21,7 +19,6 @@ from app.core.enums import (
     VectorBackends,
     WebSearchBackends,
 )
-from app.core.exceptions import ConfigurationError
 from app.inventory.schema import Inventario
 from app.providers.factory import (
     get_cache_provider,
@@ -41,6 +38,7 @@ from app.providers.interfaces import (
     VectorStore,
     WebSearchProvider,
 )
+from app.providers.bedrock_llm import BedrockLLMProvider
 from app.providers.elasticache import RedisCacheProvider
 from app.providers.dynamodb_inventory import DynamoDBInventoryRepository
 from app.providers.local import (
@@ -247,11 +245,17 @@ def test_factory_selects_s3_document_repository():
     assert isinstance(repo, DocumentRepository)
 
 
-def test_factory_rejects_pending_aws_backends():
-    config = _settings(LLM_PROVIDER=LLMProviders.BEDROCK, BEDROCK_LOCAL_STUB=True)
+def test_factory_selects_bedrock_llm_provider():
+    config = _settings(
+        LLM_PROVIDER=LLMProviders.BEDROCK,
+        LLM_BEDROCK_MODEL_ID="meta.llama3-1-8b-instruct-v1:0",
+        BEDROCK_LOCAL_STUB=True,
+    )
 
-    with pytest.raises(ConfigurationError):
-        get_llm_provider(config)
+    provider = get_llm_provider(config)
+
+    assert isinstance(provider, LLMProvider)
+    assert isinstance(provider, BedrockLLMProvider)
 
 
 def test_factory_selects_opensearch_vector_store():

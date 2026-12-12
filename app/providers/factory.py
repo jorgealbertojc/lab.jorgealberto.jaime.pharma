@@ -22,6 +22,7 @@ from app.core.enums import (
 )
 from app.core.exceptions import ConfigurationError
 from app.providers.bedrock_embeddings import BedrockEmbeddingsProvider
+from app.providers.bedrock_llm import BedrockLLMProvider
 from app.providers.elasticache import (
     ElastiCacheEndpointResolver,
     LocalRedisEndpointResolver,
@@ -56,7 +57,7 @@ def get_llm_provider(config=None) -> LLMProvider:
     if provider in ("nvidia", "ollama"):
         return LocalLLMProvider(config)
     if provider == "bedrock":
-        raise ConfigurationError(_PENDING.format(backend="Bedrock LLM (fase 7)"))
+        return BedrockLLMProvider(config)
     raise ConfigurationError(f"LLM_PROVIDER no soportado: {provider}")
 
 

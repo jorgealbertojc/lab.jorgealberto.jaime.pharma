@@ -92,6 +92,7 @@ class Settings(BaseSettings):
     EMBEDDINGS_PROVIDER: EmbeddingsProviders = EmbeddingsProviders.OLLAMA
     EMBEDDINGS_BEDROCK_MODEL_ID: str = ""
     BEDROCK_LOCAL_STUB: bool = False         # permite Bedrock contra el stub de Floci
+    BEDROCK_STUB_FALLBACK: bool = True       # si el stub se detecta, usa Ollama
 
     VECTOR_BACKEND: VectorBackends = VectorBackends.OPENSEARCH
     OPENSEARCH_ENDPOINT: str = ""             # vacío: se resuelve desde Floci
@@ -206,6 +207,11 @@ class Settings(BaseSettings):
                 "BEDROCK_LOCAL_STUB=true (Floci solo emula Bedrock Runtime)."
             )
 
+        if llm == "bedrock" and not self.LLM_BEDROCK_MODEL_ID:
+            errors.append(
+                "LLM_PROVIDER=bedrock requiere LLM_BEDROCK_MODEL_ID."
+            )
+
         if self.VECTOR_BACKEND == VectorBackends.OPENSEARCH:
             if not self.OPENSEARCH_ENDPOINT and (
                 self.APP_ENV == Environments.STAGING
@@ -265,11 +271,6 @@ class Settings(BaseSettings):
             )
 
         if self.APP_ENV == Environments.STAGING:
-            if llm == "bedrock" and not self.LLM_BEDROCK_MODEL_ID:
-                errors.append(
-                    "APP_ENV=staging con LLM_PROVIDER=bedrock requiere "
-                    "LLM_BEDROCK_MODEL_ID."
-                )
             if (
                 self.EMBEDDINGS_PROVIDER == EmbeddingsProviders.BEDROCK
                 and not self.EMBEDDINGS_BEDROCK_MODEL_ID

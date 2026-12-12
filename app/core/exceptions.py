@@ -52,18 +52,8 @@ class ServiceConnectionError(AppException):
     pass
 
 
-class PineconeError(ServiceConnectionError):
-    """Error específico de Pinecone."""
-    pass
-
-
 class RedisError(ServiceConnectionError):
     """Error específico de Redis."""
-    pass
-
-
-class GoogleSheetsError(ServiceConnectionError):
-    """Error específico de Google Sheets."""
     pass
 
 
@@ -101,7 +91,7 @@ class DocumentNotFoundError(RAGError):
 
 
 class IndexingError(RAGError):
-    """Error al indexar un documento en Pinecone."""
+    """Error al indexar un documento en la base vectorial."""
     pass
 
 

@@ -17,7 +17,7 @@ import tempfile
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.core.enums import Environments, LogLevels, IndexMetric
+from app.core.enums import Environments, LogLevels
 
 
 class TestConfig:
@@ -40,10 +40,9 @@ class TestConfig:
         assert settings.IA_MODEL_AGENT_NAME == "nvidia/nemotron-3.5-lightning-30b-a3b"
         assert settings.IA_MODEL_API_KEY == ""
         assert settings.IA_MODEL_TEMPERATURE == 0.0
-        assert settings.PINECONE_HOST == "localhost"
-        assert settings.PINECONE_INDEX_NAME == "lab"
-        assert settings.PINECONE_INDEX_DIMENSIONS == 768
-        assert settings.PINECONE_INDEX_METRIC == IndexMetric.COSINE
+        assert settings.CHROMA_HOST == "localhost"
+        assert settings.CHROMA_PORT == 8000
+        assert settings.CHROMA_COLLECTION_NAME == "default"
         assert settings.REDIS_HOST == "localhost"
         assert settings.REDIS_PORT == 6379
         assert settings.REDIS_DB_INDEX == 0
@@ -61,10 +60,9 @@ class TestConfig:
             "IA_MODEL_AGENT_NAME": "custom-model",
             "IA_MODEL_API_KEY": "sk-test",
             "IA_MODEL_TEMPERATURE": "0.7",
-            "PINECONE_HOST": "http://pinecone:5081",
-            "PINECONE_INDEX_NAME": "production-index",
-            "PINECONE_INDEX_DIMENSIONS": "1024",
-            "PINECONE_INDEX_METRIC": "euclidean",
+            "CHROMA_HOST": "chroma-prod",
+            "CHROMA_PORT": "8001",
+            "CHROMA_COLLECTION_NAME": "production-docs",
             "REDIS_HOST": "redis-prod",
             "REDIS_PORT": "6380",
             "REDIS_DB_INDEX": "2",
@@ -87,10 +85,9 @@ class TestConfig:
             assert settings.IA_MODEL_AGENT_NAME == "custom-model"
             assert settings.IA_MODEL_API_KEY == "sk-test"
             assert settings.IA_MODEL_TEMPERATURE == 0.7
-            assert settings.PINECONE_HOST == "http://pinecone:5081"
-            assert settings.PINECONE_INDEX_NAME == "production-index"
-            assert settings.PINECONE_INDEX_DIMENSIONS == 1024
-            assert settings.PINECONE_INDEX_METRIC == IndexMetric.EUCLIDEAN
+            assert settings.CHROMA_HOST == "chroma-prod"
+            assert settings.CHROMA_PORT == 8001
+            assert settings.CHROMA_COLLECTION_NAME == "production-docs"
             assert settings.REDIS_HOST == "redis-prod"
             assert settings.REDIS_PORT == 6380
             assert settings.REDIS_DB_INDEX == 2
@@ -119,18 +116,8 @@ class TestConfig:
         finally:
             env_file.unlink(missing_ok = True)
 
-    def test_invalid_index_metric_raises_error(self):
-        """3.3. PINECONE_INDEX_METRIC inválido -> ValidationError."""
-        env_file = create_env_file_with_values({"PINECONE_INDEX_METRIC": "manhattan"})
-        try:
-            with pytest.raises(ValidationError) as exc_info:
-                Settings.from_env_file(env_file)
-            assert "PINECONE_INDEX_METRIC" in str(exc_info.value)
-        finally:
-            env_file.unlink(missing_ok = True)
-
     def test_invalid_temperature_raises_error(self):
-        """3.4. IA_MODEL_TEMPERATURE inválido (no numérico) -> ValidationError."""
+        """3.3. IA_MODEL_TEMPERATURE inválido (no numérico) -> ValidationError."""
         env_file = create_env_file_with_values({"IA_MODEL_TEMPERATURE": "very-hot"})
         try:
             with pytest.raises(ValidationError) as exc_info:

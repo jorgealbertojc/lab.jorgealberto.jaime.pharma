@@ -3,8 +3,8 @@
 Tests de integración para la API REST del agente farmacéutico.
 
 Requiere:
-- Contenedores de Docker levantados (Ollama, Pinecone, Redis).
-- Pinecone poblado con el libro de farmacia (documentos indexados).
+- Contenedores de Docker levantados (Ollama, Redis y OpenSearch/Floci).
+- Base vectorial poblada con el libro de farmacia (documentos indexados).
 - Google Sheets configurado con credenciales (para inventario).
 - Estos tests realizan llamadas reales a servicios externos, consumiendo tokens y cuotas de API.
 """

@@ -1,17 +1,19 @@
 """
 Tests de integración para el recuperador (Retriever).
 
-Estos tests requieren que los contenedores lab-ollama y lab-pinecone
+Estos tests requieren que los contenedores lab-ollama y lab-chroma
 estén en ejecución. Cada test que necesite datos indexa su propio
-documento de prueba en el índice Pinecone.
+documento de prueba en la colección Chroma de test.
 """
 
 import pytest
 from pathlib import Path
 from langchain_core.documents import Document
+from langchain_chroma import Chroma
 
 from app.core.config import Settings
 from app.rag import Retriever, SearchType, Indexer
+from app.rag.embeddings import get_embeddings
 
 
 # ------------------------------------------------------------
@@ -20,10 +22,11 @@ from app.rag import Retriever, SearchType, Indexer
 
 @pytest.fixture
 def valid_settings() -> Settings:
-    """Retorna una instancia de Settings con valores válidos para Pinecone y Ollama."""
+    """Retorna una instancia de Settings con valores válidos para Chroma y Ollama."""
     return Settings(
-        PINECONE_HOST="http://localhost:5081",
-        PINECONE_INDEX_NAME="lab",
+        CHROMA_HOST="localhost",
+        CHROMA_PORT=8000,
+        CHROMA_COLLECTION_NAME="test-retriever",
         IA_MODEL_HOST="http://localhost:11434",
         IA_MODEL_EMBEDDED_NAME="nomic-embed-text",
     )
@@ -35,8 +38,24 @@ def retriever(valid_settings: Settings) -> Retriever:
     return Retriever(k=2, settings=valid_settings)
 
 
+def clear_collection(settings: Settings) -> None:
+    """Elimina la colección de test para evitar arrastrar documentos previos."""
+    store = Chroma(
+        collection_name=settings.CHROMA_COLLECTION_NAME,
+        embedding_function=get_embeddings(),
+        host=settings.CHROMA_HOST,
+        port=settings.CHROMA_PORT,
+    )
+    try:
+        store.delete_collection()
+    except Exception:
+        # La colección puede no existir todavía; Chroma lanza una excepción.
+        pass
+
+
 def index_test_document(tmp_path: Path, content: str, settings: Settings) -> None:
-    """Helper: indexa un documento de prueba en Pinecone."""
+    """Helper: limpia la colección e indexa un documento de prueba en Chroma."""
+    clear_collection(settings)
     file_path = tmp_path / "test_doc.txt"
     file_path.write_text(content, encoding="utf-8")
     indexer = Indexer(
@@ -53,24 +72,25 @@ def index_test_document(tmp_path: Path, content: str, settings: Settings) -> Non
 # ------------------------------------------------------------
 
 def test_retriever_raises_if_host_missing() -> None:
-    """1. PINECONE_HOST no definido → ValueError."""
-    bad_settings = Settings(PINECONE_HOST="", PINECONE_INDEX_NAME="lab")
-    with pytest.raises(ValueError, match="PINECONE_HOST no está definido"):
+    """1. CHROMA_HOST no definido → ValueError."""
+    bad_settings = Settings(CHROMA_HOST="", CHROMA_PORT=8000)
+    with pytest.raises(ValueError, match="CHROMA_HOST no está definido"):
         Retriever(settings=bad_settings)
 
 
-def test_retriever_raises_if_index_name_missing() -> None:
-    """2. PINECONE_INDEX_NAME no definido → ValueError."""
-    bad_settings = Settings(PINECONE_HOST="http://localhost:5081", PINECONE_INDEX_NAME="")
-    with pytest.raises(ValueError, match="PINECONE_INDEX_NAME no está definido"):
+def test_retriever_raises_if_port_missing() -> None:
+    """2. CHROMA_PORT no definido → ValueError."""
+    bad_settings = Settings(CHROMA_HOST="localhost", CHROMA_PORT=0)
+    with pytest.raises(ValueError, match="CHROMA_PORT no está definido"):
         Retriever(settings=bad_settings)
 
 
 def test_retriever_raises_if_threshold_missing() -> None:
     """3. search_type='similarity_score_threshold' sin score_threshold → ValueError."""
     settings = Settings(
-        PINECONE_HOST="http://localhost:5081",
-        PINECONE_INDEX_NAME="lab",
+        CHROMA_HOST="localhost",
+        CHROMA_PORT=8000,
+        CHROMA_COLLECTION_NAME="test-retriever",
     )
     with pytest.raises(ValueError, match="score_threshold es obligatorio"):
         Retriever(
@@ -220,6 +240,7 @@ def test_retriever_mmr_works(
 
 def test_retriever_threshold_works(valid_settings: Settings) -> None:
     """11. similarity_score_threshold filtra por score mínimo (sin datos de prueba, solo verifica que no lance error)."""
+    clear_collection(valid_settings)
     retriever_threshold = Retriever(
         settings=valid_settings,
         search_type=SearchType.SIMILARITY_SCORE_THRESHOLD,

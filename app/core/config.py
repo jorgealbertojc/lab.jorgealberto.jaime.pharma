@@ -9,7 +9,6 @@ from app.core.enums import (
     DocumentsBackends,
     EmbeddingsProviders,
     Environments,
-    IndexMetric,
     InventoryBackends,
     LLMProviders,
     LogLevels,
@@ -50,15 +49,6 @@ class Settings(BaseSettings):
     IA_MODEL_TIMEOUT: int = 60              # segundos máximos por llamada al LLM
     IA_MODEL_MAX_TOKENS: int = 8192         # límite de tokens (incluye razonamiento del modelo)
     IA_MODEL_FALLBACK_NAME: str = ""        # Modelo local a usar si el configurado no está disponible
-
-    # ------------------------------------------------------------
-    # Pinecone
-    # ------------------------------------------------------------
-    PINECONE_HOST: str = "localhost"
-    PINECONE_INDEX_NAME: str = "lab"
-    PINECONE_INDEX_DIMENSIONS: int = 768
-    PINECONE_INDEX_METRIC: IndexMetric = IndexMetric.COSINE
-    PINECONE_API_KEY: str = "pclocal"
 
     # ------------------------------------------------------------
     # Redis

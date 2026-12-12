@@ -1,7 +1,7 @@
 """
 Tests de integración para SearchDocs.
 
-Cada test limpia el índice de Pinecone antes de indexar el documento de prueba,
+Cada test limpia la colección Chroma de prueba antes de indexar el documento,
 asegurando que solo se usen los datos de prueba.
 """
 
@@ -9,13 +9,36 @@ import json
 from pathlib import Path
 
 import pytest
-from pinecone import Pinecone
+from langchain_chroma import Chroma
 
 from app.core.config import settings
+from app.rag.embeddings import get_embeddings
 from app.rag.indexer import Indexer
 from app.rag.retriever import Retriever
 from app.rag.enums import SearchType
 from app.tools.search_docs import SearchDocs
+
+TEST_COLLECTION = "test-search-docs"
+
+
+def _test_settings():
+    """Settings aislados para no tocar la colección por defecto."""
+    return settings.model_copy(update={"CHROMA_COLLECTION_NAME": TEST_COLLECTION})
+
+
+def _clear_collection(test_settings) -> None:
+    """Elimina la colección de prueba si existe."""
+    store = Chroma(
+        collection_name=test_settings.CHROMA_COLLECTION_NAME,
+        embedding_function=get_embeddings(),
+        host=test_settings.CHROMA_HOST,
+        port=test_settings.CHROMA_PORT,
+    )
+    try:
+        store.delete_collection()
+    except Exception:
+        # La colección puede no existir todavía.
+        pass
 
 
 @pytest.fixture(scope="function")
@@ -35,19 +58,19 @@ def test_document(tmp_path: Path) -> Path:
 @pytest.fixture(scope="function")
 def retriever(test_document: Path) -> Retriever:
     """
-    Limpia el índice de Pinecone, indexa el documento de prueba y devuelve un retriever.
+    Limpia la colección Chroma, indexa el documento de prueba y devuelve un retriever.
     """
-    # 1. Limpiar el índice existente
-    pinecone = Pinecone(api_key=settings.PINECONE_API_KEY)
-    index = pinecone.Index(host=settings.PINECONE_HOST)
-    index.delete(delete_all=True)  # Elimina todos los vectores
+    test_settings = _test_settings()
+
+    # 1. Limpiar la colección existente
+    _clear_collection(test_settings)
 
     # 2. Indexar el documento de prueba
     indexer = Indexer(
         file_path=test_document,
         chunk_size=500,      # Todo el contenido en un solo fragmento
         chunk_overlap=0,
-        settings=settings,
+        settings=test_settings,
     )
     indexer.index()
 
@@ -55,7 +78,7 @@ def retriever(test_document: Path) -> Retriever:
     return Retriever(
         k=3,
         search_type=SearchType.SIMILARITY,
-        settings=settings,
+        settings=test_settings,
     )
 
 

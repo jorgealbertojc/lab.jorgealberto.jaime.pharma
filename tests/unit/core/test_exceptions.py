@@ -12,9 +12,7 @@ from app.core.exceptions import (
     AppException,
     ConfigurationError,
     ServiceConnectionError,
-    PineconeError,
     RedisError,
-    GoogleSheetsError,
     OllamaError,
     DataValidationError,
     RAGError,
@@ -89,30 +87,11 @@ class TestSpecificExceptions:
         assert isinstance(exc_info.value, ConfigurationError)
         assert isinstance(exc_info.value, AppException)
 
-    def test_pinecone_error_inheritance(self) -> None:
-        """
-        Given: PineconeError.
-        When: Se lanza y se captura como ServiceConnectionError y AppException.
-        Then: La jerarquía de herencia funciona.
-        """
-        msg = "Error de conexión a Pinecone"
-        with pytest.raises(ServiceConnectionError) as exc_info:
-            raise PineconeError(msg)
-        assert isinstance(exc_info.value, PineconeError)
-        assert isinstance(exc_info.value, ServiceConnectionError)
-        assert isinstance(exc_info.value, AppException)
-
     def test_redis_error_inheritance(self) -> None:
         """Verifica que RedisError herede correctamente."""
         msg = "Error de Redis"
         with pytest.raises(ServiceConnectionError):
             raise RedisError(msg)
-
-    def test_google_sheets_error_inheritance(self) -> None:
-        """Verifica que GoogleSheetsError herede correctamente."""
-        msg = "Error de Google Sheets"
-        with pytest.raises(ServiceConnectionError):
-            raise GoogleSheetsError(msg)
 
     def test_ollama_error_inheritance(self) -> None:
         """Verifica que OllamaError herede correctamente."""

@@ -1,17 +1,15 @@
-# tests/integration/test_indexer.py
+# tests/integration/rag/test_indexer.py
 """
-Tests de integración para el indexador de Pinecone.
+Tests de integración para el indexador de Chroma.
 
-Estos tests requieren que los contenedores lab-ollama y lab-pinecone
+Estos tests requieren que los contenedores lab-ollama y lab-chroma
 estén en ejecución y accesibles desde la configuración por defecto.
 """
 
-import os
 from pathlib import Path
 from typing import Iterator
 
 import pytest
-from _pytest.tmpdir import TempPathFactory
 
 from app.core import config
 from app.core.config import Settings
@@ -24,10 +22,11 @@ from app.rag.indexer import Indexer
 
 @pytest.fixture
 def temp_env_file(tmp_path: Path) -> Path:
-    """Crea un archivo .env temporal con valores por defecto para Pinecone y Redis."""
+    """Crea un archivo .env temporal con valores por defecto para Chroma y Redis."""
     env_content = """
-PINECONE_HOST=http://localhost:5081
-PINECONE_INDEX_NAME=test-index
+CHROMA_HOST=localhost
+CHROMA_PORT=8000
+CHROMA_COLLECTION_NAME=test-index
 IA_MODEL_HOST=http://localhost:11434
 IA_MODEL_EMBEDDED_NAME=nomic-embed-text
 REDIS_HOST=localhost
@@ -89,30 +88,30 @@ def test_indexer_raises_if_file_not_found(override_settings: None) -> None:
         indexer.index()
 
 
-def test_indexer_raises_if_pinecone_host_missing(override_settings: None, tmp_path: Path) -> None:
-    """2. PINECONE_HOST no está definido → ValueError."""
+def test_indexer_raises_if_chroma_host_missing(override_settings: None, tmp_path: Path) -> None:
+    """2. CHROMA_HOST no está definido → ValueError."""
     base = Settings()
-    test_settings = base.model_copy(update={"PINECONE_HOST": ""})
+    test_settings = base.model_copy(update={"CHROMA_HOST": ""})
 
     # Creamos un archivo dummy
     dummy_file = tmp_path / "dummy.txt"
     dummy_file.write_text("test", encoding="utf-8")
 
     indexer = Indexer(file_path=dummy_file, settings=test_settings)
-    with pytest.raises(ValueError, match="PINECONE_HOST no está definido"):
+    with pytest.raises(ValueError, match="CHROMA_HOST no está definido"):
         indexer.index()
 
 
-def test_indexer_raises_if_pinecone_index_name_missing(override_settings: None, tmp_path: Path) -> None:
-    """3. PINECONE_INDEX_NAME no está definido → ValueError."""
+def test_indexer_raises_if_chroma_port_missing(override_settings: None, tmp_path: Path) -> None:
+    """3. CHROMA_PORT no está definido → ValueError."""
     base = Settings()
-    test_settings = base.model_copy(update={"PINECONE_INDEX_NAME": ""})
+    test_settings = base.model_copy(update={"CHROMA_PORT": 0})
 
     dummy_file = tmp_path / "dummy.txt"
     dummy_file.write_text("test", encoding="utf-8")
 
     indexer = Indexer(file_path=dummy_file, settings=test_settings)
-    with pytest.raises(ValueError, match="PINECONE_INDEX_NAME no está definido"):
+    with pytest.raises(ValueError, match="CHROMA_PORT no está definido"):
         indexer.index()
 
 
@@ -140,6 +139,3 @@ def test_indexer_returns_number_of_chunks(
     )
     num_chunks = indexer.index()
     assert num_chunks > 0
-    # Podríamos verificar que realmente se escribió en Pinecone,
-    # pero eso implicaría usar el retriever. No es necesario para este test.
-    # La ausencia de excepción ya indica éxito parcial.

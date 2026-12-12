@@ -1,7 +1,7 @@
 """
 Tests unitarios para el gestor de prompts (RAGPrompt).
 
-Estos tests son autónomos y no requieren conexión a Pinecone ni a Ollama,
+Estos tests son autónomos y no requieren conexión a la base vectorial ni a Ollama,
 ya que solo verifican la construcción y formateo de prompts.
 """
 

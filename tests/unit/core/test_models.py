@@ -136,7 +136,7 @@ class TestAgentResponse:
         """
         # Given
         answer = "No se pudo procesar la consulta."
-        error = "Timeout al consultar Pinecone."
+        error = "Timeout al consultar la base vectorial."
 
         # When
         resp = AgentResponse(answer=answer, error=error)

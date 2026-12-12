@@ -13,11 +13,6 @@ class LogLevels(StrEnum):
     ERROR: str = "ERROR"
     CRITICAL: str = "CRITICAL"
 
-class IndexMetric(StrEnum):
-    COSINE: str = "cosine"
-    EUCLIDEAN: str = "euclidean"
-    DOTPRODUCT: str = "dotproduct"
-
 class LLMProviders(StrEnum):
     NVIDIA: str = "nvidia"
     OLLAMA: str = "ollama"

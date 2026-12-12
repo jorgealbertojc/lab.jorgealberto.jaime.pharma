@@ -31,26 +31,7 @@ services:
       - pharma-net
 
   # ============================================================
-  # 2. Pinecone (índice vectorial - solo 1)
-  # ============================================================
-  pinecone:
-    image: ghcr.io/pinecone-io/pinecone-index:latest
-    container_name: lab-pinecone
-    platform: linux/amd64
-    restart: unless-stopped
-    environment:
-      PORT: 5081
-      INDEX_TYPE: serverless
-      VECTOR_TYPE: dense
-      DIMENSION: 768
-      METRIC: cosine
-    ports:
-      - "5081:5081"
-    networks:
-      - pharma-net
-
-  # ============================================================
-  # 3. Redis (persistencia y caché)
+  # 2. Redis (persistencia y caché)
   # ============================================================
   redis:
     image: redis:7-alpine
@@ -70,24 +51,7 @@ services:
       - pharma-net
 
   # ============================================================
-  # 4. Webdis (API HTTP para Redis)
-  # ============================================================
-  webdis:
-    image: nicolas/webdis:latest
-    container_name: lab-webdis
-    restart: unless-stopped
-    ports:
-      - "7379:7379"
-    volumes:
-      - ./docker/webdis.json:/etc/webdis.prod.json
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - pharma-net
-
-  # ============================================================
-  # 5. Chroma (vector store local con persistencia)
+  # 3. Chroma (vector store local con persistencia)
   # ============================================================
   chroma:
     image: chromadb/chroma:latest

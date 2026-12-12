@@ -152,7 +152,7 @@ Reglas:
         """
         Recupera contexto siguiendo la cascada de conocimiento:
 
-        1. Vector DB (Chroma).
+        1. Vector DB (OpenSearch; Chroma como rollback).
         2. Repositorio documental (S3).
         3. Internet.
 

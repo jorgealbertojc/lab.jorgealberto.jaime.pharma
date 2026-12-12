@@ -56,3 +56,9 @@ variable "inventory_table" {
   type        = string
   default     = "pharma-inventory"
 }
+
+variable "opensearch_domain" {
+  description = "Dominio OpenSearch del corpus documental."
+  type        = string
+  default     = "pharma-docs"
+}

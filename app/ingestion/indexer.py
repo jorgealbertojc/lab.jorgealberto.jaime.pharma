@@ -1,8 +1,9 @@
 """
 Indexación incremental de documentos S3 en la base vectorial.
 
-En esta fase la base vectorial sigue siendo Chroma; en la Fase 5 se sustituye
-por OpenSearch. El worker depende de este contrato, no de Chroma.
+Chroma se mantiene como backend de rollback. El backend por defecto es
+OpenSearch (`app/providers/opensearch_vector.py`). El worker depende de este
+contrato, no de un backend concreto.
 """
 
 import logging

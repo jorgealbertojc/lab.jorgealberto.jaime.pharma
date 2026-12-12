@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app.core.config import Settings
-from app.ingestion.indexer import ChromaDocumentIndexer
+from app.providers.opensearch_vector import build_document_indexer
 from app.providers.s3_documents import S3DocumentRepository
 
 
@@ -46,12 +46,20 @@ def main() -> int:
         return 1
 
     repository = S3DocumentRepository(settings=settings)
-    indexer = ChromaDocumentIndexer(settings=settings)
+    indexer = build_document_indexer(settings=settings)
     if args.clear:
         indexer.clear()
 
     keys = repository.list_documents()
     text_keys = [key for key in keys if repository.is_text_key(key)]
+    index_label = (
+        settings.OPENSEARCH_INDEX
+        if settings.VECTOR_BACKEND == "opensearch"
+        else settings.CHROMA_COLLECTION_NAME
+    )
+    print(
+        f"Backend vectorial: {settings.VECTOR_BACKEND.value} ({index_label})."
+    )
     print(f"Documentos en S3: {len(keys)} ({len(text_keys)} de texto).")
 
     total_chunks = 0

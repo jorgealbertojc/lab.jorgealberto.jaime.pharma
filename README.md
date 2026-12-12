@@ -9,7 +9,7 @@
 | Módulo | Descripción |
 |--------|-------------|
 | **Core** | Configuración centralizada (`pydantic-settings`), modelos de datos y jerarquía de excepciones personalizadas. |
-| **RAG** | Indexación y recuperación en `Chroma` con embeddings de `Ollama` (similitud, MMR y umbral de relevancia). |
+| **RAG** | Indexación y recuperación en `OpenSearch` (k-NN, alias `pharma_docs`) con embeddings de `Ollama`; `Chroma` queda como rollback temporal. |
 | **Inventory** | Inventario en DynamoDB, caché en proceso/Redis y modelos Pydantic. |
 | **Memory** | Memoria conversacional en RAM y persistente (Redis) con límites de mensajes y tokens. |
 | **Tools** | Herramientas de formateo, inventario, búsqueda documental y búsqueda en Internet. |
@@ -49,7 +49,14 @@ IA_MODEL_MAX_TOKENS=8192
 IA_MODEL_HOST=http://localhost:11434
 IA_MODEL_EMBEDDED_NAME=nomic-embed-text
 
-# Chroma
+# OpenSearch (backend vectorial por defecto)
+VECTOR_BACKEND=opensearch
+OPENSEARCH_INDEX=pharma_docs_nomic_768
+OPENSEARCH_ALIAS=pharma_docs
+OPENSEARCH_DOMAIN=pharma-docs
+# OPENSEARCH_ENDPOINT=  # vacío = se resuelve desde Floci
+
+# Chroma (rollback temporal)
 CHROMA_HOST=localhost
 CHROMA_PORT=8000
 CHROMA_COLLECTION_NAME=pharma_docs
@@ -80,9 +87,9 @@ docker-compose ps
 
 Servicios incluidos:
 - Ollama (servidor de modelos LLM y embeddings)
-- Chroma (vector store local con persistencia)
+- OpenSearch real dentro de Floci (backend vectorial por defecto)
+- Chroma (rollback temporal del vector store)
 - Redis (persistencia y caché)
-- Webdis (API HTTP para Redis)
 - `aws_floci` (emulador local de AWS para la migración)
 
 ### Floci (migración AWS)
@@ -128,11 +135,12 @@ uv run python scripts/load_inventory.py data/inventory_sample_synthetic.csv --tr
 ```
 
 La configuración local de la migración está en `.env.floci.example`. Terraform
-gestiona el bucket S3, la cola SQS con su notificación y la tabla DynamoDB;
-`bootstrap.sh` crea el resto de recursos (OpenSearch, ElastiCache, SSM y
-secretos). Ver `terraform/envs/floci/README.md` para importar recursos creados
-por el bootstrap. Los documentos usan S3 y el inventario usa DynamoDB por
-defecto; Chroma sigue siendo la base vectorial hasta la Fase 5.
+gestiona el bucket S3, la cola SQS con su notificación, la tabla DynamoDB y el
+dominio OpenSearch; `bootstrap.sh` crea el resto de recursos (ElastiCache, SSM y
+secretos) y mantiene la creación idempotente de los ya existentes. Ver
+`terraform/envs/floci/README.md` para importar recursos creados por el bootstrap.
+Los documentos usan S3, el inventario usa DynamoDB y la base vectorial usa
+OpenSearch por defecto; Chroma queda disponible como rollback.
 
 ---
 
@@ -140,7 +148,7 @@ defecto; Chroma sigue siendo la base vectorial hasta la Fase 5.
 
 El agente intenta responder cada pregunta en este orden:
 
-1. **Vector DB (Chroma)**: busca en los documentos internos indexados y exige
+1. **Vector DB (OpenSearch)**: busca en los documentos internos indexados y exige
    un umbral mínimo de relevancia y coincidencia léxica.
 2. **Documentos S3**: busca por términos en los documentos del bucket
    configurado. Si el bucket no está disponible o no hay coincidencias,
@@ -247,7 +255,7 @@ scripts/load_inventory.py    # carga idempotente de inventario a DynamoDB
 - **LangChain**, **LangGraph** – Orquestación de agentes y RAG
 - **Pydantic v2** – Validación y configuración
 - **FastAPI** – API REST
-- **Chroma** – Índice vectorial local
+- **OpenSearch** – Índice vectorial k-NN (Chroma como rollback)
 - **Redis** – Caché y memoria persistente
 - **Ollama** – Modelos LLM locales
 - **DynamoDB** – Inventario; **S3** – documentos; **SQS** – eventos

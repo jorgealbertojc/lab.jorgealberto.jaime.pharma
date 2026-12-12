@@ -1,11 +1,12 @@
 # Terraform para Floci
 
-Configuración para los recursos de las fases 3 y 4: bucket S3 de documentos,
-cola SQS de eventos, DLQ, notificación `S3 -> SQS` y tabla DynamoDB de
-inventario con sus GSIs.
+Configuración para los recursos de las fases 3, 4 y 5: bucket S3 de documentos,
+cola SQS de eventos, DLQ, notificación `S3 -> SQS`, tabla DynamoDB de inventario
+con sus GSIs y dominio OpenSearch.
 
-Los recursos de OpenSearch y ElastiCache siguen creándose con
-`scripts/floci/bootstrap.sh` hasta sus fases correspondientes.
+ElastiCache sigue creándose con `scripts/floci/bootstrap.sh` hasta la Fase 6.
+El bootstrap mantiene la creación idempotente de OpenSearch para entornos ya
+existentes; en un entorno limpio, Terraform es la fuente de verdad.
 
 ## Uso
 
@@ -42,6 +43,7 @@ terraform import aws_sqs_queue.documents \
 terraform import aws_sqs_queue_policy.documents \
   https://sqs.us-east-1.amazonaws.com/000000000000/pharma-docs-events
 terraform import aws_dynamodb_table.inventory pharma-inventory
+terraform import aws_opensearch_domain.documents pharma-docs
 ```
 
 Después de importar, revisar `terraform plan` antes de aplicar.

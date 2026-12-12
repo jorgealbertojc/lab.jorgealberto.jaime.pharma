@@ -199,15 +199,17 @@ docker compose logs -f aws_floci
 | `app/agent/executor.py` | Construcción del grafo, reset de estado, ejecución de una pasada |
 | `app/agent/state.py` | Estado del agente, incluyendo `source` |
 | `app/agent/graph.py` | Constructor alternativo con checkpointer de memoria |
-| `app/rag/retriever.py` | Retriever Chroma y puntuación de relevancia |
-| `app/rag/indexer.py` | Indexación de documentos en Chroma |
-| `app/rag/embeddings.py` | Embeddings Ollama |
+| `app/rag/retriever.py` | Retriever Chroma (rollback) y puntuación de relevancia |
+| `app/rag/indexer.py` | Indexación de documentos en Chroma (rollback) |
+| `app/rag/embeddings.py` | Embeddings según `EMBEDDINGS_PROVIDER` |
 | `app/rag/prompts.py` | Prompts del RAG |
 | `app/ingestion/events.py` | Parseo de eventos S3 recibidos por SQS |
 | `app/ingestion/worker.py` | Worker que reindexa altas y elimina bajas |
-| `app/ingestion/indexer.py` | Indexación incremental por documento en Chroma |
+| `app/ingestion/indexer.py` | Indexación incremental por documento en Chroma (rollback) |
+| `app/providers/opensearch_vector.py` | Vector store e indexador OpenSearch k-NN |
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
+| `app/providers/bedrock_embeddings.py` | Embeddings Titan de Bedrock (staging) |
 | `app/inventory/cache.py` | Caché de inventario en Redis |
 | `app/memory/persistent.py` | Memoria conversacional en Redis |
 | `app/core/config.py` | Configuración con `pydantic-settings`, feature flags y validación de backends |
@@ -347,5 +349,5 @@ Una tarea está terminada cuando:
   deben degradar sin bloquear la respuesta.
 - Uso de `requirements.txt` obsoleto: las dependencias se gestionan con
   `pyproject.toml` y `uv.lock`.
-- Servicio Pinecone residual en `docker-compose.yml`: no usarlo; su limpieza
-  está planificada.
+- Reintroducir Pinecone o Webdis: se retiraron del compose, las dependencias,
+  la configuración y los tests. Chroma es solo el rollback temporal.

@@ -8,6 +8,10 @@ from types import SimpleNamespace
 from app.ingestion.events import parse_s3_events
 from app.ingestion.indexer import ChromaDocumentIndexer
 from app.ingestion.worker import IngestionWorker
+from app.providers.opensearch_vector import (
+    OpenSearchDocumentIndexer,
+    build_document_indexer,
+)
 
 
 class FakeRepository:
@@ -230,3 +234,27 @@ def test_chroma_indexer_delete_calls_store():
     indexer.delete("corpus/guia.txt")
 
     assert store.deleted_where == [{"key": "corpus/guia.txt"}]
+
+
+def test_build_document_indexer_selects_backend():
+    from app.core.config import Settings
+
+    opensearch_settings = Settings(
+        _env_file=None,
+        VECTOR_BACKEND="opensearch",
+        OPENSEARCH_ENDPOINT="http://localhost:9200",
+        OPENSEARCH_INDEX="pharma_docs_nomic_768",
+    )
+    chroma_settings = Settings(
+        _env_file=None,
+        VECTOR_BACKEND="chroma",
+        CHROMA_HOST="localhost",
+        CHROMA_PORT=8000,
+    )
+
+    assert isinstance(
+        build_document_indexer(opensearch_settings), OpenSearchDocumentIndexer
+    )
+    assert isinstance(
+        build_document_indexer(chroma_settings), ChromaDocumentIndexer
+    )

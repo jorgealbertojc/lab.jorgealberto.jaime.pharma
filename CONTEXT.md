@@ -34,16 +34,15 @@ local con **Floci**.
 - `master` debe considerarse estable; la migración AWS se hace en
   `feature/aws-migration`.
 - Floci (`aws_floci`), Ollama y Chroma están levantados y sanos.
-- Última ejecución conocida de tests: **145 passed** (`tests/unit` +
-  `tests/contract`) y **4 passed** de integración contra Floci.
+- Última ejecución conocida de tests: **159 passed** (`tests/unit` +
+  `tests/contract`), **22 passed** de integración Chroma/Ollama (`rag` y
+  `tools/test_search_docs.py`) y **8 passed** de integración contra Floci.
 - `documents/libro_farmacia_utf8.txt` está en `s3://pharma-docs/corpus/` y
-  reindexado en Chroma, colección `pharma_docs`, **94 fragmentos**.
-- `requirements.txt` está **sin trackear** y contiene un paquete incorrecto
-  (`langchain-nvidia-ai`). No usarlo: las dependencias reales están en
-  `pyproject.toml` y `uv.lock`.
+  reindexado en OpenSearch (`pharma_docs_nomic_768`, alias `pharma_docs`),
+  **94 fragmentos**.
 - `.env` existe en local con la `NVIDIA_API_KEY` real y está gitignoreado.
-- `docker-compose.yml` conserva un servicio **Pinecone residual** que ya no se
-  usa; su limpieza está planificada.
+- Pinecone y Webdis se retiraron del compose, las dependencias y el código.
+  Las dependencias reales están en `pyproject.toml` y `uv.lock`.
 - `docker-compose.yml` incluye el servicio **`aws_floci`** con healthcheck,
   volumen persistente `aws_floci_data` y el puerto `4566`. OpenSearch y
   ElastiCache se publican dinámicamente: no se mapean los rangos completos
@@ -55,13 +54,18 @@ local con **Floci**.
   cola SQS con DLQ y notificación S3, tabla DynamoDB, dominio OpenSearch,
   replication group ElastiCache, parámetros SSM y un secreto placeholder.
 - `terraform/envs/floci/` gestiona con IaC el bucket S3 (versionado, cifrado y
-  lifecycle), la cola SQS con DLQ, la política, la notificación `S3 → SQS` y la
-  tabla DynamoDB de inventario con sus GSIs. `terraform fmt/validate/plan` pasan
-  y el plan converge sin cambios.
+  lifecycle), la cola SQS con DLQ, la política, la notificación `S3 → SQS`, la
+  tabla DynamoDB de inventario con sus GSIs y el dominio OpenSearch.
+  `terraform fmt/validate/plan` pasan y el plan converge sin cambios.
 - `DynamoDBInventoryRepository` usa PK `codigo` + SK `lote` y GSIs
   `producto-index`/`categoria-index`. `scripts/load_inventory.py` carga CSV
   idempotente; `data/inventory_sample_synthetic.csv` tiene 12 productos y dos
   lotes del mismo código.
+- `app/providers/opensearch_vector.py` implementa `OpenSearchVectorStore`,
+  `OpenSearchDocumentIndexer` y el mapping k-NN con alias `pharma_docs`. El
+  endpoint se resuelve desde Floci si `OPENSEARCH_ENDPOINT` está vacío. El
+  corpus real está reindexado con 94 fragmentos y `VECTOR_BACKEND=opensearch`
+  es el valor por defecto.
 - Recursos Floci verificados: bucket `pharma-docs`, colas
   `pharma-docs-events` y `pharma-docs-events-dlq`, tabla `pharma-inventory`,
   dominio OpenSearch `pharma-docs` y replication group `pharma-cache`.
@@ -82,7 +86,7 @@ local con **Floci**.
 - `.env.floci.example` documenta los flags locales. `.env.floci` está
   gitignoreado.
 - `app/core/config.py` incorpora las feature flags. Los valores por defecto
-  apuntan a Floci y usan Chroma, S3, DynamoDB y DuckDuckGo.
+  apuntan a Floci y usan OpenSearch, S3, DynamoDB y DuckDuckGo.
   `validate_settings()` falla rápido si la combinación es inválida.
 - `app/providers/` define las interfaces (`interfaces.py`), los adaptadores
   locales (`local.py`), el adaptador S3 (`s3_documents.py`) y la fábrica por
@@ -102,10 +106,10 @@ local con **Floci**.
 | LLM principal | NVIDIA Nemotron vía `langchain-nvidia-ai-endpoints` | Activo |
 | LLM fallback | Ollama local | Activo |
 | Embeddings | Ollama `nomic-embed-text` (768 dims) | Activo |
-| Vector DB | Chroma (`langchain-chroma`) | Activo |
+| Vector DB | OpenSearch (`opensearch-py`, k-NN) | Activo; Chroma como rollback |
 | Caché inventario | Redis (`redis-py`) | Activo |
 | Memoria persistente | Redis | Activo |
-| Puente HTTP Redis | Webdis | Activo, se eliminará |
+| Puente HTTP Redis | Webdis | Eliminado |
 | Inventario | DynamoDB (`boto3`) | Activo |
 | Documentos | S3 (`boto3`) con pipeline SQS | Activo |
 | Búsqueda web | DuckDuckGo (`ddgs`) + filtro de dominios | Activo |
@@ -130,7 +134,7 @@ local con **Floci**.
 ### 4.1. Cascada de conocimiento
 
 ```
-Vector DB (Chroma) → Documentos S3 → Internet
+Vector DB (OpenSearch) → Documentos S3 → Internet
 ```
 
 1. **Vector DB**: busca documentos internos y exige un umbral mínimo de
@@ -158,10 +162,14 @@ Vector DB (Chroma) → Documentos S3 → Internet
 
 ### 5.1. Migración de RAG (completada)
 
-- Pinecone se reemplazó por **Chroma** local con volumen persistente.
+- Pinecone se reemplazó por **Chroma** local con volumen persistente y se
+  eliminaron su servicio, sus dependencias y sus tests residuales.
 - Se añadió `langchain-chroma`.
 - Se añadió un servicio Chroma en `docker-compose.yml`.
 - Se indexó el libro de farmacia en la colección `pharma_docs`.
+- En la Fase 5 el backend por defecto pasó a **OpenSearch** (`pharma_docs_nomic_768`,
+  alias `pharma_docs`) con embeddings de Ollama. Chroma se mantiene como
+  rollback temporal con `VECTOR_BACKEND=chroma`.
 
 ### 5.2. Migración a AWS (planificada)
 

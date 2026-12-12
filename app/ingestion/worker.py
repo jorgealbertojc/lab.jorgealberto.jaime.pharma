@@ -16,7 +16,8 @@ from typing import Dict, Optional
 
 from app.core.config import settings as default_settings
 from app.ingestion.events import DocumentEvent, parse_s3_events
-from app.ingestion.indexer import ChromaDocumentIndexer, DocumentIndexer
+from app.ingestion.indexer import DocumentIndexer
+from app.providers.opensearch_vector import build_document_indexer
 from app.providers.s3_documents import S3DocumentRepository
 from app.providers.sqs import SQSQueue
 
@@ -55,7 +56,7 @@ class IngestionWorker:
     ):
         self.settings = settings or default_settings
         self.repository = repository or S3DocumentRepository(settings=self.settings)
-        self.indexer = indexer or ChromaDocumentIndexer(settings=self.settings)
+        self.indexer = indexer or build_document_indexer(self.settings)
         self.queue = queue or SQSQueue(settings=self.settings)
 
     def process_event(self, event: DocumentEvent) -> IngestionResult:

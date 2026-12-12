@@ -32,3 +32,18 @@ output "inventory_table_arn" {
   description = "ARN de la tabla DynamoDB de inventario."
   value       = aws_dynamodb_table.inventory.arn
 }
+
+output "opensearch_domain" {
+  description = "Nombre del dominio OpenSearch."
+  value       = aws_opensearch_domain.documents.domain_name
+}
+
+output "opensearch_endpoint" {
+  description = "Endpoint del dominio OpenSearch."
+  value       = aws_opensearch_domain.documents.endpoint
+}
+
+output "opensearch_arn" {
+  description = "ARN del dominio OpenSearch."
+  value       = aws_opensearch_domain.documents.arn
+}

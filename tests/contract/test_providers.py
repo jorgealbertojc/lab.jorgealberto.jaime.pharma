@@ -228,10 +228,15 @@ def test_factory_rejects_pending_aws_backends():
     with pytest.raises(ConfigurationError):
         get_llm_provider(config)
 
+
+def test_factory_selects_opensearch_vector_store():
     config = _settings(
         VECTOR_BACKEND=VectorBackends.OPENSEARCH,
         OPENSEARCH_ENDPOINT="http://localhost:9400",
         OPENSEARCH_INDEX="pharma_docs_nomic_768",
     )
-    with pytest.raises(ConfigurationError):
-        get_vector_store(config)
+
+    store = get_vector_store(config)
+
+    assert isinstance(store, VectorStore)
+    assert store.store.index_name == "pharma_docs_nomic_768"

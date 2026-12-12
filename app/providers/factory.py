@@ -5,19 +5,22 @@ Es el único punto donde se decide qué adaptador usar. Los módulos de dominio
 (agente, RAG, inventario) dependen de las interfaces de `interfaces.py`, no de
 las implementaciones concretas.
 
-Los adaptadores locales y el de S3 ya existen. El resto de backends AWS lanza
-`ConfigurationError` hasta que se implementen en su fase correspondiente.
+Los adaptadores locales, S3, DynamoDB y OpenSearch ya existen. El resto de
+backends AWS lanza `ConfigurationError` hasta que se implementen en su fase
+correspondiente.
 """
 
 from app.core.config import settings as default_settings
 from app.core.enums import (
     DocumentsBackends,
     EmbeddingsProviders,
+    Environments,
     InventoryBackends,
     VectorBackends,
     WebSearchBackends,
 )
 from app.core.exceptions import ConfigurationError
+from app.providers.bedrock_embeddings import BedrockEmbeddingsProvider
 from app.providers.interfaces import (
     DocumentRepository,
     EmbeddingsProvider,
@@ -33,6 +36,7 @@ from app.providers.local import (
     LocalLLMProvider,
     OllamaEmbeddingsProvider,
 )
+from app.providers.opensearch_vector import OpenSearchVectorStore
 from app.providers.s3_documents import S3DocumentRepository
 
 _PENDING = "El adaptador {backend} todavía no está implementado; ver AWS_MIGRATION_PLAN.md."
@@ -55,7 +59,16 @@ def get_embeddings_provider(config=None) -> EmbeddingsProvider:
     if config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA:
         return OllamaEmbeddingsProvider(config)
     if config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.BEDROCK:
-        raise ConfigurationError(_PENDING.format(backend="Bedrock embeddings (fase 5)"))
+        if (
+            config.APP_ENV in (Environments.FLOCI, Environments.DEVELOPMENT)
+            and not config.BEDROCK_LOCAL_STUB
+        ):
+            raise ConfigurationError(
+                "En local se usan embeddings de Ollama. Para probar Bedrock "
+                "contra Floci, configura BEDROCK_LOCAL_STUB=true; en staging "
+                "usa APP_ENV=staging."
+            )
+        return BedrockEmbeddingsProvider(config)
     raise ConfigurationError(
         f"EMBEDDINGS_PROVIDER no soportado: {config.EMBEDDINGS_PROVIDER}"
     )
@@ -71,8 +84,12 @@ def get_vector_store(config=None, k: int = 4, search_type=None) -> VectorStore:
             settings=config,
         )
     if config.VECTOR_BACKEND == VectorBackends.OPENSEARCH:
-        raise ConfigurationError(
-            _PENDING.format(backend="OpenSearch vector store (fase 5)")
+        from app.rag.enums import SearchType
+
+        return OpenSearchVectorStore(
+            k=k,
+            search_type=search_type or SearchType.SIMILARITY,
+            settings=config,
         )
     raise ConfigurationError(
         f"VECTOR_BACKEND no soportado: {config.VECTOR_BACKEND}"

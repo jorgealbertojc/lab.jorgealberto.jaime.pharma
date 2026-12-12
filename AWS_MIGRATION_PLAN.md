@@ -88,14 +88,14 @@
 | Embeddings `nomic-embed-text` | **Bedrock Titan Embeddings V2** | Sí, con fallback | No (Runtime dummy) |
 | Chroma | **OpenSearch Service** | Sí | **Sí, Docker real** |
 | Redis local | **ElastiCache for Valkey** | Sí | **Sí, Docker real** |
-| Webdis | — | **Sí** | — |
+| Webdis | — | **Eliminado** | — |
 | Google Sheets | **DynamoDB** | Sí | **Sí** |
 | Google Docs | **S3** | **Sí** | **Sí** |
 | DuckDuckGo | **Bedrock Knowledge Bases** | Sí, con fallback | No (KB no emulada) |
 | Variables/credenciales | **Secrets Manager + SSM** | Nuevo | **Sí** |
 | Logs/métricas | **CloudWatch + X-Ray/OTel** | Nuevo | Sí (parcial) |
 | Docker Compose | **Terraform + ECS** | Sí | Terraform sí |
-| Pinecone (servicio residual) | — | **Sí, limpieza** | — |
+| Pinecone (servicio residual) | — | **Eliminado** | — |
 
 ---
 
@@ -143,7 +143,8 @@ el alias sin downtime.
 - Búsqueda k-NN madura y escalable.
 - Filtros por metadatos (categoría, fuente, fecha, dominio).
 - Búsqueda híbrida (texto + vector) si se necesita.
-- Integración con LangChain (`OpenSearchVectorSearch`).
+- Cliente oficial `opensearch-py` para controlar mapping, alias, filtros y
+  relevancia 0-1 (`cosinesimil`).
 
 En Floci, OpenSearch corre como contenedor real (`opensearchproject/opensearch`)
 expuesto en el rango `9400–9499`. Es la pieza clave para probar el RAG local
@@ -484,13 +485,14 @@ valida contra Floci para los recursos de la Fase 3 (S3 y SQS); ver sección 7.4.
 **Tests:** unitarios actuales siguen pasando; contratos pasan con los
 proveedores locales.
 
-**Estado:** interfaces, adaptadores locales, adaptador S3, fábrica por flags y
-validación al arranque implementados (`app/providers/`, `app/core/config.py`).
-El resto de adaptadores AWS lanzan `ConfigurationError` hasta su fase.
+**Estado:** interfaces, adaptadores locales, S3, DynamoDB y OpenSearch
+implementados (`app/providers/`, `app/core/config.py`). Bedrock embeddings existe
+con adaptador Titan y solo se activa en staging. LLM Bedrock y KB lanzan
+`ConfigurationError` hasta sus fases.
 
-> Hasta la Fase 5, `VECTOR_BACKEND` tiene como valor por defecto `chroma` para
-> no romper el entorno local. El default pasa a `opensearch` cuando el adaptador
-> esté validado contra Floci.
+> `VECTOR_BACKEND` tiene como valor por defecto `opensearch` desde que el
+> adaptador quedó validado contra Floci. `chroma` se mantiene como rollback
+> temporal con `VECTOR_BACKEND=chroma`.
 
 ### Fase 3 — Documentos en S3 (fuente única)
 
@@ -549,9 +551,23 @@ consulta por categoría/producto y borrado.
 
 ### Fase 5 — Vector DB OpenSearch
 
+Decisiones cerradas:
+
+- Índice `pharma_docs_nomic_768` con alias `pharma_docs`; el nombre incluye
+  modelo y dimensión para no mezclar embeddings.
+- Mapping k-NN con engine `lucene` y `space_type=cosinesimil`, de modo que la
+  puntuación ya está en el rango 0-1 que usa la cascada.
+- Adaptador implementado con `opensearch-py` directo (no con
+  `OpenSearchVectorSearch`) para controlar mapping, alias, filtros y borrado
+  masivo por `key`.
+- `Chroma` se mantiene como rollback con `VECTOR_BACKEND=chroma`.
+- Bedrock Titan solo se activa en staging; en local se usa Ollama.
+
+Pasos:
+
 1. Terraform: dominio OpenSearch en Floci (`OpenSearch_2.11` o superior).
 2. Crear mapping k-NN y metadatos; alias `pharma_docs`.
-3. Implementar `OpenSearchVectorStore` (LangChain `OpenSearchVectorSearch`).
+3. Implementar `OpenSearchVectorStore`.
 4. Implementar `EmbeddingsProvider` con Ollama local y Bedrock Titan en staging.
 5. Script de reindexación desde S3.
 6. Dejar `VECTOR_BACKEND=chroma` como rollback temporal.
@@ -559,13 +575,24 @@ consulta por categoría/producto y borrado.
 **Tests:** indexar/buscar/filtrar; detección de dimensión incorrecta; cambio de
 alias; paridad funcional con Chroma en un set de consultas.
 
+**Estado:** completo contra Floci, incluida IaC. Terraform gestiona el dominio
+`pharma-docs`; `OpenSearchVectorStore` y `OpenSearchDocumentIndexer` cubren
+indexación, recuperación con relevancia 0-1, filtros por metadatos, borrado y
+cambio de alias. `scripts/reindex_documents.py` usa el backend configurado y el
+worker de ingesta selecciona el indexador por `VECTOR_BACKEND`. Validado con el
+corpus real: **94 fragmentos** en `pharma_docs_nomic_768`, consultas con
+relevancia > 0.75 y paridad de primer resultado con Chroma. `terraform
+fmt/validate/plan` converge sin cambios. `VECTOR_BACKEND=opensearch` es el
+valor por defecto.
+
 ### Fase 6 — Caché y memoria en ElastiCache
 
 1. Terraform: replication group Valkey en Floci.
 2. Resolver el endpoint dinámico desde la API de ElastiCache.
 3. Migrar `InventoryCache` y `PersistentMemory`.
-4. Eliminar Webdis y el contenedor Redis local.
-5. Limpiar el servicio Pinecone residual del compose.
+4. Eliminar el contenedor Redis local (Webdis ya se retiró en la limpieza
+   posterior a la Fase 5).
+5. Pinecone ya se eliminó del compose, las dependencias y los tests.
 6. Probar TTL, reconexión y reinicio de Floci (la keyspace se pierde; la
    topología se restaura).
 

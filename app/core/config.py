@@ -92,10 +92,16 @@ class Settings(BaseSettings):
     EMBEDDINGS_BEDROCK_MODEL_ID: str = ""
     BEDROCK_LOCAL_STUB: bool = False         # permite Bedrock contra el stub de Floci
 
-    VECTOR_BACKEND: VectorBackends = VectorBackends.CHROMA
-    OPENSEARCH_ENDPOINT: str = ""
+    VECTOR_BACKEND: VectorBackends = VectorBackends.OPENSEARCH
+    OPENSEARCH_ENDPOINT: str = ""             # vacío: se resuelve desde Floci
     OPENSEARCH_INDEX: str = "pharma_docs_nomic_768"
+    OPENSEARCH_ALIAS: str = "pharma_docs"
     OPENSEARCH_DOMAIN: str = "pharma-docs"
+    OPENSEARCH_USERNAME: str = ""
+    OPENSEARCH_PASSWORD: SecretStr = SecretStr("")
+    OPENSEARCH_USE_SSL: bool = False
+    OPENSEARCH_VERIFY_CERTS: bool = False
+    OPENSEARCH_TIMEOUT_SECONDS: int = 10
 
     INVENTORY_BACKEND: InventoryBackends = InventoryBackends.DYNAMODB
     DYNAMODB_INVENTORY_TABLE: str = "pharma-inventory"
@@ -191,9 +197,13 @@ class Settings(BaseSettings):
             )
 
         if self.VECTOR_BACKEND == VectorBackends.OPENSEARCH:
-            if not self.OPENSEARCH_ENDPOINT:
+            if not self.OPENSEARCH_ENDPOINT and (
+                self.APP_ENV == Environments.STAGING
+                or not self.AWS_ENDPOINT_URL
+            ):
                 errors.append(
-                    "VECTOR_BACKEND=opensearch requiere OPENSEARCH_ENDPOINT."
+                    "VECTOR_BACKEND=opensearch requiere OPENSEARCH_ENDPOINT "
+                    "o AWS_ENDPOINT_URL para resolverlo desde Floci."
                 )
             if not self.OPENSEARCH_INDEX:
                 errors.append(

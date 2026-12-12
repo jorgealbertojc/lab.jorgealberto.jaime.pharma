@@ -40,7 +40,7 @@ def test_safe_local_defaults():
     assert config.APP_ENV == Environments.FLOCI
     assert config.COMPUTE_MODE == ComputeModes.LOCAL
     assert config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA
-    assert config.VECTOR_BACKEND == VectorBackends.CHROMA
+    assert config.VECTOR_BACKEND == VectorBackends.OPENSEARCH
     assert config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB
     assert config.DOCS_BACKEND == DocumentsBackends.S3
     assert config.AWS_ENDPOINT_URL == "http://localhost:4566"
@@ -62,6 +62,7 @@ def test_opensearch_requires_endpoint_and_index():
         VECTOR_BACKEND=VectorBackends.OPENSEARCH,
         OPENSEARCH_ENDPOINT="",
         OPENSEARCH_INDEX="",
+        AWS_ENDPOINT_URL="",
     )
     errors = config.validate_backends()
 
@@ -166,6 +167,7 @@ def test_validate_settings_raises_with_details():
         VECTOR_BACKEND=VectorBackends.OPENSEARCH,
         OPENSEARCH_ENDPOINT="",
         OPENSEARCH_INDEX="",
+        AWS_ENDPOINT_URL="",
     )
 
     with pytest.raises(ConfigurationError) as exc_info:

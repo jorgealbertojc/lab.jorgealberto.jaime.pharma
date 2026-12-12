@@ -185,7 +185,7 @@ docker compose logs -f aws_floci
 > real es `app/entrypoints`. Usar `app`.
 
 > **No ejecutar `docker compose down -v`** salvo que se pida: borra los
-> volúmenes y datos locales (Chroma, Redis, etc.).
+> volúmenes y datos locales (Chroma, ElastiCache en Floci, etc.).
 
 ---
 
@@ -210,10 +210,11 @@ docker compose logs -f aws_floci
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/providers/bedrock_embeddings.py` | Embeddings Titan de Bedrock (staging) |
-| `app/inventory/cache.py` | Caché de inventario en Redis |
-| `app/memory/persistent.py` | Memoria conversacional en Redis |
+| `app/inventory/cache.py` | Caché de inventario Redis-compatible (ElastiCache) |
+| `app/memory/persistent.py` | Memoria conversacional Redis-compatible (ElastiCache) |
+| `app/providers/elasticache.py` | Resolución de endpoint ElastiCache y cliente Redis |
 | `app/core/config.py` | Configuración con `pydantic-settings`, feature flags y validación de backends |
-| `app/providers/interfaces.py` | Contratos de proveedores (LLM, embeddings, vector, inventario, docs, web, secretos, observabilidad) |
+| `app/providers/interfaces.py` | Contratos de proveedores (LLM, embeddings, vector, inventario, caché, docs, web, secretos, observabilidad) |
 | `app/providers/local.py` | Adaptadores locales que envuelven las implementaciones actuales |
 | `app/providers/factory.py` | Selección de adaptador según feature flags |
 | `app/providers/s3_documents.py` | Repositorio documental S3 |
@@ -283,6 +284,7 @@ docker compose logs -f aws_floci
 | `EMBEDDINGS_PROVIDER` | `ollama` | `bedrock` |
 | `VECTOR_BACKEND` | `opensearch` | `opensearch` |
 | `INVENTORY_BACKEND` | `dynamodb` | `dynamodb` |
+| `CACHE_BACKEND` | `elasticache` | `elasticache` |
 | `DOCS_BACKEND` | `s3` | `s3` |
 | `WEB_SEARCH_BACKEND` | `duckduckgo` | `bedrock_kb` |
 | `IAM_ENFORCEMENT` | `false` | `true` |

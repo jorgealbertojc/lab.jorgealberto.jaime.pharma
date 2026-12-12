@@ -35,8 +35,8 @@ local con **Floci**.
   `feature/aws-migration`.
 - Floci (`aws_floci`), Ollama y Chroma están levantados y sanos.
 - Última ejecución conocida de tests: **159 passed** (`tests/unit` +
-  `tests/contract`), **22 passed** de integración Chroma/Ollama (`rag` y
-  `tools/test_search_docs.py`) y **8 passed** de integración contra Floci.
+  `tests/contract`), **80 passed, 1 skipped** de integración (Chroma/Ollama y
+  Floci) y **8 passed** de integración de la Fase 5 contra Floci.
 - `documents/libro_farmacia_utf8.txt` está en `s3://pharma-docs/corpus/` y
   reindexado en OpenSearch (`pharma_docs_nomic_768`, alias `pharma_docs`),
   **94 fragmentos**.
@@ -49,14 +49,16 @@ local con **Floci**.
   porque Floci no encontraría puertos libres. Verificado con un smoke de S3 y
   DynamoDB.
 - `scripts/floci/` contiene `up`, `down`, `status`, `smoke`, `reset` y
-  `bootstrap`; el smoke crea y elimina recursos temporales de S3, SQS y
-  DynamoDB. `bootstrap.sh` crea de forma idempotente bucket S3 versionado,
-  cola SQS con DLQ y notificación S3, tabla DynamoDB, dominio OpenSearch,
-  replication group ElastiCache, parámetros SSM y un secreto placeholder.
+  `bootstrap`; el smoke crea y elimina recursos temporales de S3, SQS,
+  DynamoDB y comprueba ElastiCache. `bootstrap.sh` crea de forma idempotente
+  bucket S3 versionado, cola SQS con DLQ y notificación S3, tabla DynamoDB,
+  dominio OpenSearch, replication group ElastiCache, parámetros SSM y un
+  secreto placeholder.
 - `terraform/envs/floci/` gestiona con IaC el bucket S3 (versionado, cifrado y
   lifecycle), la cola SQS con DLQ, la política, la notificación `S3 → SQS`, la
-  tabla DynamoDB de inventario con sus GSIs y el dominio OpenSearch.
-  `terraform fmt/validate/plan` pasan y el plan converge sin cambios.
+  tabla DynamoDB de inventario con sus GSIs, el dominio OpenSearch y el
+  replication group de ElastiCache. `terraform fmt/validate/plan` pasan y el
+  plan converge sin cambios.
 - `DynamoDBInventoryRepository` usa PK `codigo` + SK `lote` y GSIs
   `producto-index`/`categoria-index`. `scripts/load_inventory.py` carga CSV
   idempotente; `data/inventory_sample_synthetic.csv` tiene 12 productos y dos
@@ -107,8 +109,8 @@ local con **Floci**.
 | LLM fallback | Ollama local | Activo |
 | Embeddings | Ollama `nomic-embed-text` (768 dims) | Activo |
 | Vector DB | OpenSearch (`opensearch-py`, k-NN) | Activo; Chroma como rollback |
-| Caché inventario | Redis (`redis-py`) | Activo |
-| Memoria persistente | Redis | Activo |
+| Caché inventario | ElastiCache for Valkey (`redis-py`) | Activo en Floci |
+| Memoria persistente | ElastiCache for Valkey | Activo en Floci |
 | Puente HTTP Redis | Webdis | Eliminado |
 | Inventario | DynamoDB (`boto3`) | Activo |
 | Documentos | S3 (`boto3`) con pipeline SQS | Activo |
@@ -306,7 +308,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 - Persistencia de Floci en el volumen Docker `aws_floci_data`.
 - Rangos de puertos sugeridos:
   - `4566`: API AWS.
-  - `6479–6499`: proxy ElastiCache (para no chocar con el Redis local).
+  - `6479–6499`: proxy ElastiCache (con Redis local desactivado por defecto).
   - `9400–9499`: OpenSearch real.
 
 ### 7.2. Staging AWS
@@ -400,11 +402,12 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `app/rag/embeddings.py` | Embeddings Ollama |
 | `app/providers/s3_documents.py` | Repositorio documental S3 |
 | `app/ingestion/` | Eventos S3, worker y reindexación incremental |
-| `terraform/envs/floci/` | IaC de S3, SQS y DynamoDB para Floci |
+| `terraform/envs/floci/` | IaC de S3, SQS, DynamoDB, OpenSearch y ElastiCache |
 | `app/tools/web_search.py` | Búsqueda web y filtro de dominios |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
-| `app/inventory/cache.py` | Caché Redis |
-| `app/memory/persistent.py` | Memoria Redis |
+| `app/providers/elasticache.py` | Resolución de endpoint y cliente de caché |
+| `app/inventory/cache.py` | Caché de inventario (ElastiCache) |
+| `app/memory/persistent.py` | Memoria conversacional (ElastiCache) |
 | `app/core/config.py` | Configuración |
 | `app/entrypoints/cli.py` | CLI |
 | `app/entrypoints/api.py` | API |

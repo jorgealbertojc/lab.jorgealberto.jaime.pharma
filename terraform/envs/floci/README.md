@@ -1,12 +1,12 @@
 # Terraform para Floci
 
-Configuración para los recursos de las fases 3, 4 y 5: bucket S3 de documentos,
-cola SQS de eventos, DLQ, notificación `S3 -> SQS`, tabla DynamoDB de inventario
-con sus GSIs y dominio OpenSearch.
+Configuración para los recursos de las fases 3, 4, 5 y 6: bucket S3 de
+documentos, cola SQS de eventos, DLQ, notificación `S3 -> SQS`, tabla DynamoDB
+de inventario con sus GSIs, dominio OpenSearch y replication group de
+ElastiCache for Valkey.
 
-ElastiCache sigue creándose con `scripts/floci/bootstrap.sh` hasta la Fase 6.
-El bootstrap mantiene la creación idempotente de OpenSearch para entornos ya
-existentes; en un entorno limpio, Terraform es la fuente de verdad.
+`bootstrap.sh` sigue creando ElastiCache de forma idempotente; en un entorno
+limpio, Terraform es la fuente de verdad.
 
 ## Uso
 

@@ -598,6 +598,16 @@ valor por defecto.
 
 **Tests:** GET/SET, TTL, memoria por sesión, reconexión tras reinicio.
 
+**Estado:** completo contra Floci, incluida IaC. Terraform gestiona el
+replication group `pharma-cache` (Valkey) y `bootstrap.sh` sigue creándolo de
+forma idempotente. `app/providers/elasticache.py` resuelve el endpoint primario
+desde la API de ElastiCache y expone `RedisCacheProvider` con re-resolución y
+reintento; `CACHE_BACKEND=elasticache` es el valor por defecto y `redis` queda
+como fallback local. `InventoryCache` se conecta a
+`DynamoDBInventoryRepository` y `PersistentMemory` a la API por `session_id`.
+El servicio Redis de `docker-compose.yml` se retiró. Validado: round-trip de
+inventario, TTL, aislamiento por sesión y reconexión tras `reset()`.
+
 ### Fase 7 — LLM Bedrock Llama
 
 1. Implementar `BedrockLLMProvider` con `ChatBedrockConverse`.

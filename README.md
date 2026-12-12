@@ -10,8 +10,8 @@
 |--------|-------------|
 | **Core** | Configuración centralizada (`pydantic-settings`), modelos de datos y jerarquía de excepciones personalizadas. |
 | **RAG** | Indexación y recuperación en `OpenSearch` (k-NN, alias `pharma_docs`) con embeddings de `Ollama`; `Chroma` queda como rollback temporal. |
-| **Inventory** | Inventario en DynamoDB, caché en proceso/Redis y modelos Pydantic. |
-| **Memory** | Memoria conversacional en RAM y persistente (Redis) con límites de mensajes y tokens. |
+| **Inventory** | Inventario en DynamoDB, caché distribuida en ElastiCache y modelos Pydantic. |
+| **Memory** | Memoria conversacional en RAM y persistente en ElastiCache (Valkey) con límites de mensajes y tokens. |
 | **Tools** | Herramientas de formateo, inventario, búsqueda documental y búsqueda en Internet. |
 | **Ingesta** | Pipeline `S3 → SQS → worker` con reindexación y borrado idempotente. |
 | **Agent** | Agente LangGraph con cascada de conocimiento: Vector DB → Documentos S3 → Internet. |
@@ -61,11 +61,14 @@ CHROMA_HOST=localhost
 CHROMA_PORT=8000
 CHROMA_COLLECTION_NAME=pharma_docs
 
-# Redis
-REDIS_HOST=localhost
-REDIS_PORT=6379
+# Caché y memoria (ElastiCache for Valkey)
+CACHE_BACKEND=elasticache
+ELASTICACHE_ENDPOINT=   # vacío = se resuelve desde Floci
+ELASTICACHE_PORT=6479
+ELASTICACHE_REPLICATION_GROUP=pharma-cache
 REDIS_DB_INDEX=0
 REDIS_TTL_SECONDS=3600
+# Fallback local opcional: CACHE_BACKEND=redis + REDIS_HOST/REDIS_PORT
 
 # Inventario (DynamoDB / Floci)
 INVENTORY_BACKEND=dynamodb
@@ -89,7 +92,7 @@ Servicios incluidos:
 - Ollama (servidor de modelos LLM y embeddings)
 - OpenSearch real dentro de Floci (backend vectorial por defecto)
 - Chroma (rollback temporal del vector store)
-- Redis (persistencia y caché)
+- ElastiCache for Valkey dentro de Floci (caché y memoria)
 - `aws_floci` (emulador local de AWS para la migración)
 
 ### Floci (migración AWS)
@@ -135,9 +138,9 @@ uv run python scripts/load_inventory.py data/inventory_sample_synthetic.csv --tr
 ```
 
 La configuración local de la migración está en `.env.floci.example`. Terraform
-gestiona el bucket S3, la cola SQS con su notificación, la tabla DynamoDB y el
-dominio OpenSearch; `bootstrap.sh` crea el resto de recursos (ElastiCache, SSM y
-secretos) y mantiene la creación idempotente de los ya existentes. Ver
+gestiona el bucket S3, la cola SQS con su notificación, la tabla DynamoDB, el
+dominio OpenSearch y el replication group de ElastiCache; `bootstrap.sh` sigue
+creando de forma idempotente los recursos ya existentes (SSM y secretos). Ver
 `terraform/envs/floci/README.md` para importar recursos creados por el bootstrap.
 Los documentos usan S3, el inventario usa DynamoDB y la base vectorial usa
 OpenSearch por defecto; Chroma queda disponible como rollback.
@@ -238,7 +241,7 @@ app/
 ├── core/           # Configuración, feature flags y excepciones
 ├── entrypoints/    # API REST y CLI
 ├── inventory/      # Modelos, caché y utilidades de inventario
-├── memory/         # Memoria conversacional (RAM/Redis)
+├── memory/         # Memoria conversacional (RAM/ElastiCache)
 ├── providers/      # Interfaces y adaptadores locales/AWS
 ├── rag/            # RAG: indexación, recuperación, embeddings
 └── tools/          # Herramientas: formateo, búsquedas, upsell
@@ -256,7 +259,7 @@ scripts/load_inventory.py    # carga idempotente de inventario a DynamoDB
 - **Pydantic v2** – Validación y configuración
 - **FastAPI** – API REST
 - **OpenSearch** – Índice vectorial k-NN (Chroma como rollback)
-- **Redis** – Caché y memoria persistente
+- **ElastiCache for Valkey** – Caché y memoria persistente (Redis local solo como fallback de desarrollo)
 - **Ollama** – Modelos LLM locales
 - **DynamoDB** – Inventario; **S3** – documentos; **SQS** – eventos
 - **pytest** – Tests unitarios e integración

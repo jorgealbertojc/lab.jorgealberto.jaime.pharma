@@ -648,6 +648,14 @@ se usa como LLM.
 **Tests:** contrato con respuesta grabada; unitarios de filtrado y citas;
 smoke en staging con KB real.
 
+**Estado:** adaptador listo. `BedrockKnowledgeBaseSearch` usa
+`bedrock-agent-runtime.retrieve`, normaliza título/URL/texto, filtra fuentes
+web no médicas y aplica umbral de score. Floci no emula la API de KB
+(`UnknownOperationException`), así que local sigue con
+`WEB_SEARCH_BACKEND=duckduckgo`; la integración contra Floci verifica
+degradación sin error. La creación de la KB real y su smoke quedan para
+staging (Fase 12).
+
 ### Fase 9 — Cómputo e IaC
 
 1. Terraform: ECR, ECS Fargate, ALB, task definition, roles IAM, SGs,
@@ -683,7 +691,7 @@ Checklist obligatorio antes de tocar AWS:
 - [ ] Caché y memoria en ElastiCache (sin Redis local ni Webdis).
 - [ ] LLM local funcionando (NVIDIA/Ollama) y adaptador Bedrock con detección
       de stub y fallback listo.
-- [ ] Búsqueda web local funcionando y adaptador KB listo.
+- [ ] Búsqueda web local funcionando y adaptador KB listo (KB real solo en staging).
 - [ ] Suite unitaria + contratos + integración en verde.
 - [ ] `bootstrap.sh` reproducible desde cero.
 - [ ] `smoke.sh` pasa desde un entorno limpio.

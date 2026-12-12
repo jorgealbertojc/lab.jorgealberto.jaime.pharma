@@ -115,7 +115,7 @@ local con **Floci**.
 | Puente HTTP Redis | Webdis | Eliminado |
 | Inventario | DynamoDB (`boto3`) | Activo |
 | Documentos | S3 (`boto3`) con pipeline SQS | Activo |
-| Búsqueda web | DuckDuckGo (`ddgs`) + filtro de dominios | Activo |
+| Búsqueda web | DuckDuckGo (`ddgs`) + filtro de dominios | Activo (KB en staging) |
 | API | FastAPI + Uvicorn | Activo |
 | CLI | Python + Rich | Activo |
 | Contenedores | Docker Compose | Activo |
@@ -147,8 +147,9 @@ Vector DB (OpenSearch) → Documentos S3 → Internet
    relevancia y coincidencia léxica.
 2. **Documentos S3**: busca por términos en el bucket configurado. Si no hay
    conexión o coincidencias, se omite sin romper.
-3. **Internet**: busca con DuckDuckGo, filtra dominios médicos confiables y
-   exige citar fuentes.
+3. **Internet**: en local busca con DuckDuckGo y filtra dominios médicos
+   confiables; en staging usa Bedrock Knowledge Bases (`Retrieve`) con el
+   mismo contrato de contexto y citas. Si la KB falla, la capa degrada.
 
 ### 4.2. Reglas de respuesta
 
@@ -224,7 +225,15 @@ Vector DB (OpenSearch) → Documentos S3 → Internet
   `UnknownOperationException`); AgentCore es otra API y no se usa como LLM.
 - Staging: Bedrock Llama real con IAM; el fallback no se activa.
 
-### 5.6. Estrategia de ramas
+### 5.6. Estrategia de búsqueda web y KB
+
+- Local: DuckDuckGo con filtro de dominios médicos confiables.
+- Staging: `BedrockKnowledgeBaseSearch` sobre `bedrock-agent-runtime Retrieve`.
+- Floci no emula KB (`UnknownOperationException`): el adaptador devuelve vacío
+  y la cascada degrada; por eso en local se mantiene `WEB_SEARCH_BACKEND=duckduckgo`.
+- Se exige citar solo fuentes presentes en el contexto recuperado.
+
+### 5.7. Estrategia de ramas
 
 - `master`: estable, sin cambios de migración.
 - `feature/aws-migration`: rama principal de la migración.
@@ -320,6 +329,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `INVENTORY_BACKEND` | `dynamodb` |
 | `DOCS_BACKEND` | `s3` |
 | `WEB_SEARCH_BACKEND` | `duckduckgo` |
+| `BEDROCK_KB_SCORE_THRESHOLD` | `0.3` |
 | `IAM_ENFORCEMENT` | `false` |
 
 - La app se ejecuta preferentemente en el host para que los endpoints dinámicos
@@ -345,6 +355,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `INVENTORY_BACKEND` | `dynamodb` |
 | `DOCS_BACKEND` | `s3` |
 | `WEB_SEARCH_BACKEND` | `bedrock_kb` |
+| `BEDROCK_KB_ID` | ID real de KB |
 | `IAM_ENFORCEMENT` | `true` |
 
 - Terraform con backend S3 + bloqueo DynamoDB.
@@ -425,7 +436,8 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `app/providers/s3_documents.py` | Repositorio documental S3 |
 | `app/ingestion/` | Eventos S3, worker y reindexación incremental |
 | `terraform/envs/floci/` | IaC de S3, SQS, DynamoDB, OpenSearch y ElastiCache |
-| `app/tools/web_search.py` | Búsqueda web y filtro de dominios |
+| `app/tools/web_search.py` | Búsqueda web DuckDuckGo y filtro de dominios |
+| `app/providers/bedrock_kb.py` | Búsqueda externa con Bedrock Knowledge Bases |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/providers/bedrock_llm.py` | LLM Bedrock con fallback al stub de Floci |
 | `app/providers/elasticache.py` | Resolución de endpoint y cliente de caché |

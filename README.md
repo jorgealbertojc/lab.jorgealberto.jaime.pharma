@@ -267,6 +267,7 @@ scripts/load_inventory.py    # carga idempotente de inventario a DynamoDB
 - **OpenSearch** – Índice vectorial k-NN (Chroma como rollback)
 - **ElastiCache for Valkey** – Caché y memoria persistente (Redis local solo como fallback de desarrollo)
 - **Bedrock Runtime** – LLM en staging; en local se prueba contra el stub de Floci con fallback a Ollama
+- **Bedrock Knowledge Bases** – Búsqueda externa en staging; en local se usa DuckDuckGo (Floci no emula KB)
 - **Ollama** – Modelos LLM locales
 - **DynamoDB** – Inventario; **S3** – documentos; **SQS** – eventos
 - **pytest** – Tests unitarios e integración

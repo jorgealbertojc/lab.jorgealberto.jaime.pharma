@@ -210,6 +210,7 @@ docker compose logs -f aws_floci
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/providers/bedrock_embeddings.py` | Embeddings Titan de Bedrock (staging) |
+| `app/providers/bedrock_kb.py` | Búsqueda externa con Bedrock Knowledge Bases (staging) |
 | `app/providers/bedrock_llm.py` | LLM Bedrock con detección del stub y fallback local |
 | `app/inventory/cache.py` | Caché de inventario Redis-compatible (ElastiCache) |
 | `app/memory/persistent.py` | Memoria conversacional Redis-compatible (ElastiCache) |

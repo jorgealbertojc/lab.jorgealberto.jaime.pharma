@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Smoke test de Floci: S3 + SQS + DynamoDB de ida y vuelta.
+# Smoke test de Floci: S3 + SQS + DynamoDB + ElastiCache de ida y vuelta.
 # Crea recursos temporales y los elimina siempre al terminar.
 set -euo pipefail
 
@@ -69,5 +69,36 @@ VALUE="$(aws_cli dynamodb get-item \
   --output text)"
 [[ "${VALUE}" == "floci-ok" ]]
 echo "DynamoDB OK (${TABLE})."
+
+echo "=== ElastiCache ==="
+CACHE_GROUP="${ELASTICACHE_REPLICATION_GROUP:-pharma-cache}"
+CACHE_ENDPOINT="$(aws_cli elasticache describe-replication-groups \
+  --replication-group-id "${CACHE_GROUP}" \
+  --query 'ReplicationGroups[0].NodeGroups[0].PrimaryEndpoint.Address' \
+  --output text)"
+CACHE_PORT="$(aws_cli elasticache describe-replication-groups \
+  --replication-group-id "${CACHE_GROUP}" \
+  --query 'ReplicationGroups[0].NodeGroups[0].PrimaryEndpoint.Port' \
+  --output text)"
+[[ -n "${CACHE_ENDPOINT}" && "${CACHE_PORT}" != "None" ]]
+cd "${ROOT_DIR}"
+uv run --quiet python - "${CACHE_ENDPOINT}" "${CACHE_PORT}" <<'PY'
+import sys
+
+import redis
+
+host, port = sys.argv[1], int(sys.argv[2])
+client = redis.Redis(
+    host=host,
+    port=port,
+    decode_responses=True,
+    socket_connect_timeout=5,
+)
+assert client.ping() is True
+client.set("floci:smoke", "floci-ok", ex=30)
+assert client.get("floci:smoke") == "floci-ok"
+client.delete("floci:smoke")
+PY
+echo "ElastiCache OK (${CACHE_GROUP} en ${CACHE_ENDPOINT}:${CACHE_PORT})."
 
 echo "Smoke test completado."

@@ -62,3 +62,27 @@ variable "opensearch_domain" {
   type        = string
   default     = "pharma-docs"
 }
+
+variable "cache_replication_group" {
+  description = "Replication group de ElastiCache para caché y memoria."
+  type        = string
+  default     = "pharma-cache"
+}
+
+variable "cache_engine" {
+  description = "Motor de ElastiCache (valkey en local y staging)."
+  type        = string
+  default     = "valkey"
+}
+
+variable "cache_node_type" {
+  description = "Tipo de nodo de ElastiCache."
+  type        = string
+  default     = "cache.t3.micro"
+}
+
+variable "cache_port" {
+  description = "Puerto del replication group. En Floci el proxy público usa 6479."
+  type        = number
+  default     = 6479
+}

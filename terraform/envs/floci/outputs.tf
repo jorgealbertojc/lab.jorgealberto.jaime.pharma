@@ -47,3 +47,23 @@ output "opensearch_arn" {
   description = "ARN del dominio OpenSearch."
   value       = aws_opensearch_domain.documents.arn
 }
+
+output "elasticache_replication_group_id" {
+  description = "Identificador del replication group de ElastiCache."
+  value       = aws_elasticache_replication_group.cache.replication_group_id
+}
+
+output "elasticache_primary_endpoint" {
+  description = "Endpoint primario de ElastiCache."
+  value       = aws_elasticache_replication_group.cache.primary_endpoint_address
+}
+
+output "elasticache_port" {
+  description = "Puerto configurado del replication group."
+  value       = aws_elasticache_replication_group.cache.port
+}
+
+output "elasticache_arn" {
+  description = "ARN del replication group de ElastiCache."
+  value       = aws_elasticache_replication_group.cache.arn
+}

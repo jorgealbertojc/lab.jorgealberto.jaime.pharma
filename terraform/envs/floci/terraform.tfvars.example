@@ -7,3 +7,7 @@ sqs_documents_queue = "pharma-docs-events"
 sqs_documents_dlq   = "pharma-docs-events-dlq"
 inventory_table     = "pharma-inventory"
 opensearch_domain   = "pharma-docs"
+cache_replication_group = "pharma-cache"
+cache_engine            = "valkey"
+cache_node_type         = "cache.t3.micro"
+cache_port              = 6479

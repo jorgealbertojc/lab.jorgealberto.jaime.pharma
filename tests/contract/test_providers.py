@@ -38,6 +38,7 @@ from app.providers.interfaces import (
     VectorStore,
     WebSearchProvider,
 )
+from app.providers.bedrock_kb import BedrockKnowledgeBaseSearch
 from app.providers.bedrock_llm import BedrockLLMProvider
 from app.providers.elasticache import RedisCacheProvider
 from app.providers.dynamodb_inventory import DynamoDBInventoryRepository
@@ -256,6 +257,18 @@ def test_factory_selects_bedrock_llm_provider():
 
     assert isinstance(provider, LLMProvider)
     assert isinstance(provider, BedrockLLMProvider)
+
+
+def test_factory_selects_bedrock_kb_web_search_provider():
+    config = _settings(
+        WEB_SEARCH_BACKEND=WebSearchBackends.BEDROCK_KB,
+        BEDROCK_KB_ID="kb-1234567890",
+    )
+
+    provider = get_web_search_provider(config)
+
+    assert isinstance(provider, WebSearchProvider)
+    assert isinstance(provider, BedrockKnowledgeBaseSearch)
 
 
 def test_factory_selects_opensearch_vector_store():

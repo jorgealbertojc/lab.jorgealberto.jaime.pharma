@@ -126,6 +126,7 @@ class Settings(BaseSettings):
 
     WEB_SEARCH_BACKEND: WebSearchBackends = WebSearchBackends.DUCKDUCKGO
     BEDROCK_KB_ID: str = ""
+    BEDROCK_KB_SCORE_THRESHOLD: float = 0.3
 
     IAM_ENFORCEMENT: bool = False
     OBSERVABILITY_BACKEND: ObservabilityBackends = ObservabilityBackends.LOCAL

@@ -22,6 +22,7 @@ from app.core.enums import (
 )
 from app.core.exceptions import ConfigurationError
 from app.providers.bedrock_embeddings import BedrockEmbeddingsProvider
+from app.providers.bedrock_kb import BedrockKnowledgeBaseSearch
 from app.providers.bedrock_llm import BedrockLLMProvider
 from app.providers.elasticache import (
     ElastiCacheEndpointResolver,
@@ -158,9 +159,7 @@ def get_web_search_provider(config=None) -> WebSearchProvider:
     if config.WEB_SEARCH_BACKEND == WebSearchBackends.DUCKDUCKGO:
         return DuckDuckGoWebSearchProvider(config)
     if config.WEB_SEARCH_BACKEND == WebSearchBackends.BEDROCK_KB:
-        raise ConfigurationError(
-            _PENDING.format(backend="Bedrock Knowledge Bases (fase 8)")
-        )
+        return BedrockKnowledgeBaseSearch(config)
     if config.WEB_SEARCH_BACKEND == WebSearchBackends.NONE:
         return _EmptyWebSearchProvider()
     raise ConfigurationError(

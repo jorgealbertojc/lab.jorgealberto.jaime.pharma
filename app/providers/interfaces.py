@@ -87,6 +87,23 @@ class WebSearchProvider(Protocol):
 
 
 @runtime_checkable
+class CacheProvider(Protocol):
+    """Proporciona el cliente de caché/memoria (ElastiCache o Redis local)."""
+
+    def client(self) -> Any:
+        """Devuelve un cliente compatible con redis-py."""
+        ...
+
+    def ping(self) -> bool:
+        """Comprueba la conexión con el backend de caché."""
+        ...
+
+    def reset(self, refresh_endpoint: bool = True) -> None:
+        """Cierra el cliente actual para permitir reconectar."""
+        ...
+
+
+@runtime_checkable
 class SecretsProvider(Protocol):
     """Acceso a secretos y parámetros de configuración."""
 

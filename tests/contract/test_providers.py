@@ -13,6 +13,7 @@ import pytest
 
 from app.core.config import Settings
 from app.core.enums import (
+    CacheBackends,
     DocumentsBackends,
     EmbeddingsProviders,
     InventoryBackends,
@@ -23,6 +24,7 @@ from app.core.enums import (
 from app.core.exceptions import ConfigurationError
 from app.inventory.schema import Inventario
 from app.providers.factory import (
+    get_cache_provider,
     get_document_repository,
     get_embeddings_provider,
     get_inventory_repository,
@@ -31,6 +33,7 @@ from app.providers.factory import (
     get_web_search_provider,
 )
 from app.providers.interfaces import (
+    CacheProvider,
     DocumentRepository,
     EmbeddingsProvider,
     InventoryRepository,
@@ -38,6 +41,7 @@ from app.providers.interfaces import (
     VectorStore,
     WebSearchProvider,
 )
+from app.providers.elasticache import RedisCacheProvider
 from app.providers.dynamodb_inventory import DynamoDBInventoryRepository
 from app.providers.local import (
     ChromaVectorStore,
@@ -206,8 +210,29 @@ def test_factory_respects_local_flags():
     assert isinstance(get_embeddings_provider(config), EmbeddingsProvider)
     assert isinstance(get_vector_store(config), VectorStore)
     assert isinstance(get_inventory_repository(config), InventoryRepository)
+    assert isinstance(get_cache_provider(config), CacheProvider)
     assert isinstance(get_document_repository(config), DocumentRepository)
     assert isinstance(get_web_search_provider(config), WebSearchProvider)
+
+
+def test_cache_provider_selects_elasticache_and_redis():
+    elasticache = get_cache_provider(
+        _settings(
+            CACHE_BACKEND=CacheBackends.ELASTICACHE,
+            ELASTICACHE_ENDPOINT="cache.local:6479",
+        )
+    )
+    local_redis = get_cache_provider(
+        _settings(
+            CACHE_BACKEND=CacheBackends.REDIS,
+            REDIS_HOST="localhost",
+            REDIS_PORT=6379,
+        )
+    )
+
+    assert isinstance(elasticache, CacheProvider)
+    assert isinstance(elasticache, RedisCacheProvider)
+    assert isinstance(local_redis, CacheProvider)
 
 
 def test_factory_selects_s3_document_repository():

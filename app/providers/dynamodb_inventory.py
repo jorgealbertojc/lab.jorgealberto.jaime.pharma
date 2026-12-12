@@ -46,6 +46,7 @@ class DynamoDBInventoryRepository:
         client=None,
         table_name: Optional[str] = None,
         cache_ttl: Optional[int] = None,
+        cache_provider=None,
     ):
         self.settings = settings or default_settings
         self._client = client
@@ -61,6 +62,8 @@ class DynamoDBInventoryRepository:
             else cache_ttl
         )
         self.cache_ttl = ttl or 0
+        self._cache_provider = cache_provider
+        self._shared_cache = None
         self._cached_inventory: Optional[Inventario] = None
         self._cached_at = 0.0
 
@@ -90,10 +93,42 @@ class DynamoDBInventoryRepository:
     def table(self):
         return self.client().Table(self.table_name)
 
+    def _get_shared_cache(self):
+        """
+        Crea la caché distribuida de forma perezosa.
+
+        Si ElastiCache no está disponible, se degrada a la caché en proceso
+        sin bloquear la lectura de DynamoDB.
+        """
+        if self.cache_ttl <= 0 or self._cache_provider is None:
+            return None
+        if self._shared_cache is None:
+            try:
+                from app.inventory.cache import InventoryCache
+
+                self._shared_cache = InventoryCache(
+                    redis_client=self._cache_provider.client(),
+                    key=f"inventory:{self.table_name}",
+                    ttl=self.cache_ttl,
+                )
+            except Exception as exc:
+                logger.warning(
+                    "Caché distribuida no disponible, se usa caché en proceso: %s",
+                    exc,
+                )
+                self._cache_provider = None
+                return None
+        return self._shared_cache
+
     def invalidate_cache(self) -> None:
-        """Descarta el inventario en memoria para forzar una nueva lectura."""
+        """Descarta el inventario en memoria y en caché compartida."""
         self._cached_inventory = None
         self._cached_at = 0.0
+        if self._shared_cache is not None:
+            try:
+                self._shared_cache.clear()
+            except Exception as exc:
+                logger.warning("No se pudo limpiar la caché compartida: %s", exc)
 
     # ------------------------------------------------------------
     # Conversión entre modelo y DynamoDB
@@ -166,7 +201,15 @@ class DynamoDBInventoryRepository:
     # Lectura
     # ------------------------------------------------------------
     def fetch_inventory(self, force: bool = False) -> Inventario:
-        """Devuelve el inventario completo, con caché en proceso opcional."""
+        """Devuelve el inventario completo, con caché distribuida y en proceso."""
+        shared_cache = self._get_shared_cache()
+        if not force and shared_cache is not None:
+            cached = shared_cache.get()
+            if cached is not None:
+                self._cached_inventory = cached
+                self._cached_at = time.monotonic()
+                return cached
+
         now = time.monotonic()
         if (
             not force
@@ -193,6 +236,8 @@ class DynamoDBInventoryRepository:
         )
         self._cached_inventory = inventario
         self._cached_at = now
+        if shared_cache is not None:
+            shared_cache.set(inventario)
         return inventario
 
     def get_medicamento(

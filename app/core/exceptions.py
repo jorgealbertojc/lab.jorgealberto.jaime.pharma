@@ -57,6 +57,11 @@ class RedisError(ServiceConnectionError):
     pass
 
 
+class CacheError(ServiceConnectionError):
+    """Error de conexión o resolución del backend de caché (ElastiCache)."""
+    pass
+
+
 class OllamaError(ServiceConnectionError):
     """Error específico de Ollama (modelos de lenguaje)."""
     pass

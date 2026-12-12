@@ -13,6 +13,7 @@ from app.core.exceptions import (
     ConfigurationError,
     ServiceConnectionError,
     RedisError,
+    CacheError,
     OllamaError,
     DataValidationError,
     RAGError,
@@ -92,6 +93,12 @@ class TestSpecificExceptions:
         msg = "Error de Redis"
         with pytest.raises(ServiceConnectionError):
             raise RedisError(msg)
+
+    def test_cache_error_inheritance(self) -> None:
+        """Verifica que CacheError herede correctamente."""
+        msg = "Error de ElastiCache"
+        with pytest.raises(ServiceConnectionError):
+            raise CacheError(msg)
 
     def test_ollama_error_inheritance(self) -> None:
         """Verifica que OllamaError herede correctamente."""

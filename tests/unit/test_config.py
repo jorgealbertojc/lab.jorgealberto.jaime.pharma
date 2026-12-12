@@ -43,6 +43,9 @@ class TestConfig:
         assert settings.CHROMA_HOST == "localhost"
         assert settings.CHROMA_PORT == 8000
         assert settings.CHROMA_COLLECTION_NAME == "default"
+        assert settings.CACHE_BACKEND.value == "elasticache"
+        assert settings.ELASTICACHE_REPLICATION_GROUP == "pharma-cache"
+        assert settings.ELASTICACHE_PORT == 6479
         assert settings.REDIS_HOST == "localhost"
         assert settings.REDIS_PORT == 6379
         assert settings.REDIS_DB_INDEX == 0

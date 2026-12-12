@@ -22,6 +22,11 @@ class EmbeddingsProviders(StrEnum):
     OLLAMA: str = "ollama"
     BEDROCK: str = "bedrock"
 
+class CacheBackends(StrEnum):
+    ELASTICACHE: str = "elasticache"
+    REDIS: str = "redis"
+    NONE: str = "none"
+
 class VectorBackends(StrEnum):
     CHROMA: str = "chroma"
     OPENSEARCH: str = "opensearch"

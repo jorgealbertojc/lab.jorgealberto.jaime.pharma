@@ -5,6 +5,7 @@ from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from app.core.enums import (
+    CacheBackends,
     ComputeModes,
     DocumentsBackends,
     EmbeddingsProviders,
@@ -128,8 +129,16 @@ class Settings(BaseSettings):
     IAM_ENFORCEMENT: bool = False
     OBSERVABILITY_BACKEND: ObservabilityBackends = ObservabilityBackends.LOCAL
 
+    # ------------------------------------------------------------
+    # Caché y memoria conversacional (ElastiCache / Redis)
+    # ------------------------------------------------------------
+    CACHE_BACKEND: CacheBackends = CacheBackends.ELASTICACHE
+    # Vacío: el endpoint se resuelve desde la API de ElastiCache.
     ELASTICACHE_ENDPOINT: str = ""
+    ELASTICACHE_PORT: int = 6479
     ELASTICACHE_REPLICATION_GROUP: str = "pharma-cache"
+    CACHE_SOCKET_TIMEOUT_SECONDS: int = 5
+    CACHE_HEALTH_CHECK_INTERVAL_SECONDS: int = 30
 
     # ------------------------------------------------------------
     # Resolución de flags
@@ -168,6 +177,7 @@ class Settings(BaseSettings):
             "embeddings": self.EMBEDDINGS_PROVIDER.value,
             "vector": self.VECTOR_BACKEND.value,
             "inventory": self.INVENTORY_BACKEND.value,
+            "cache": self.CACHE_BACKEND.value,
             "docs": self.DOCS_BACKEND.value,
             "web_search": self.WEB_SEARCH_BACKEND.value,
             "observability": self.OBSERVABILITY_BACKEND.value,
@@ -214,6 +224,21 @@ class Settings(BaseSettings):
             errors.append(
                 "WEB_SEARCH_BACKEND=bedrock_kb requiere BEDROCK_KB_ID."
             )
+
+        if self.CACHE_BACKEND == CacheBackends.ELASTICACHE:
+            if (
+                not self.ELASTICACHE_ENDPOINT
+                and not self.ELASTICACHE_REPLICATION_GROUP
+            ):
+                errors.append(
+                    "CACHE_BACKEND=elasticache requiere ELASTICACHE_ENDPOINT "
+                    "o ELASTICACHE_REPLICATION_GROUP para resolverlo."
+                )
+        elif self.CACHE_BACKEND == CacheBackends.REDIS:
+            if not self.REDIS_HOST:
+                errors.append(
+                    "CACHE_BACKEND=redis requiere REDIS_HOST."
+                )
 
         if self.INVENTORY_BACKEND == InventoryBackends.DYNAMODB and not self.DYNAMODB_INVENTORY_TABLE:
             errors.append(

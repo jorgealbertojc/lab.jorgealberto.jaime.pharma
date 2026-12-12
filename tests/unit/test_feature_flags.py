@@ -12,6 +12,7 @@ import pytest
 
 from app.core.config import Settings, validate_settings
 from app.core.enums import (
+    CacheBackends,
     ComputeModes,
     DocumentsBackends,
     EmbeddingsProviders,
@@ -42,6 +43,8 @@ def test_safe_local_defaults():
     assert config.EMBEDDINGS_PROVIDER == EmbeddingsProviders.OLLAMA
     assert config.VECTOR_BACKEND == VectorBackends.OPENSEARCH
     assert config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB
+    assert config.CACHE_BACKEND == CacheBackends.ELASTICACHE
+    assert config.ELASTICACHE_REPLICATION_GROUP == "pharma-cache"
     assert config.DOCS_BACKEND == DocumentsBackends.S3
     assert config.AWS_ENDPOINT_URL == "http://localhost:4566"
     assert config.WEB_SEARCH_BACKEND == WebSearchBackends.DUCKDUCKGO
@@ -94,6 +97,27 @@ def test_embeddings_dimension_must_match_index():
     errors = config.validate_backends()
 
     assert any("no coincide" in error for error in errors)
+
+
+def test_elasticache_requires_endpoint_or_group():
+    config = _settings(
+        CACHE_BACKEND=CacheBackends.ELASTICACHE,
+        ELASTICACHE_ENDPOINT="",
+        ELASTICACHE_REPLICATION_GROUP="",
+    )
+    errors = config.validate_backends()
+
+    assert any("ELASTICACHE_ENDPOINT" in error for error in errors)
+
+
+def test_redis_cache_backend_requires_host():
+    config = _settings(
+        CACHE_BACKEND=CacheBackends.REDIS,
+        REDIS_HOST="",
+    )
+    errors = config.validate_backends()
+
+    assert any("REDIS_HOST" in error for error in errors)
 
 
 def test_bedrock_kb_requires_kb_id():

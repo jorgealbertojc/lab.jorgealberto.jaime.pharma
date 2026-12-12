@@ -5,13 +5,14 @@ Es el único punto donde se decide qué adaptador usar. Los módulos de dominio
 (agente, RAG, inventario) dependen de las interfaces de `interfaces.py`, no de
 las implementaciones concretas.
 
-Los adaptadores locales, S3, DynamoDB y OpenSearch ya existen. El resto de
-backends AWS lanza `ConfigurationError` hasta que se implementen en su fase
-correspondiente.
+Los adaptadores locales, S3, DynamoDB, OpenSearch y ElastiCache ya existen. El
+resto de backends AWS lanza `ConfigurationError` hasta que se implementen en su
+fase correspondiente.
 """
 
 from app.core.config import settings as default_settings
 from app.core.enums import (
+    CacheBackends,
     DocumentsBackends,
     EmbeddingsProviders,
     Environments,
@@ -21,7 +22,13 @@ from app.core.enums import (
 )
 from app.core.exceptions import ConfigurationError
 from app.providers.bedrock_embeddings import BedrockEmbeddingsProvider
+from app.providers.elasticache import (
+    ElastiCacheEndpointResolver,
+    LocalRedisEndpointResolver,
+    RedisCacheProvider,
+)
 from app.providers.interfaces import (
+    CacheProvider,
     DocumentRepository,
     EmbeddingsProvider,
     InventoryRepository,
@@ -96,11 +103,35 @@ def get_vector_store(config=None, k: int = 4, search_type=None) -> VectorStore:
     )
 
 
+def get_cache_provider(config=None) -> CacheProvider:
+    """Selecciona ElastiCache, Redis local o caché desactivada."""
+    config = config or default_settings
+
+    if config.CACHE_BACKEND == CacheBackends.ELASTICACHE:
+        return RedisCacheProvider(
+            config,
+            resolver=ElastiCacheEndpointResolver(config),
+        )
+    if config.CACHE_BACKEND == CacheBackends.REDIS:
+        return RedisCacheProvider(
+            config,
+            resolver=LocalRedisEndpointResolver(config),
+        )
+    if config.CACHE_BACKEND == CacheBackends.NONE:
+        return _NullCacheProvider()
+    raise ConfigurationError(
+        f"CACHE_BACKEND no soportado: {config.CACHE_BACKEND}"
+    )
+
+
 def get_inventory_repository(config=None) -> InventoryRepository:
     config = config or default_settings
 
     if config.INVENTORY_BACKEND == InventoryBackends.DYNAMODB:
-        return DynamoDBInventoryRepository(config)
+        return DynamoDBInventoryRepository(
+            config,
+            cache_provider=get_cache_provider(config),
+        )
     if config.INVENTORY_BACKEND == InventoryBackends.NONE:
         return _EmptyInventoryRepository()
     raise ConfigurationError(
@@ -160,3 +191,16 @@ class _EmptyWebSearchProvider:
 
     def search_as_context(self, query: str) -> str:
         return ""
+
+
+class _NullCacheProvider:
+    """Caché desactivada explícitamente."""
+
+    def client(self):
+        raise ConfigurationError("CACHE_BACKEND=none no proporciona cliente.")
+
+    def ping(self) -> bool:
+        return False
+
+    def reset(self, refresh_endpoint: bool = True) -> None:
+        return None

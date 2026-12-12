@@ -19,6 +19,8 @@ from app.core.exceptions import AppException, AgentError
 from app.core.models import QueryRequest, AgentResponse, ErrorResponse
 from app.agent.executor import AgentExecutor
 from app.agent.state import create_initial_state, add_message_to_state
+from app.memory.persistent import PersistentMemory
+from app.providers.factory import get_cache_provider
 from langchain_core.messages import HumanMessage, AIMessage
 
 logger = logging.getLogger(__name__)
@@ -28,6 +30,58 @@ logger = logging.getLogger(__name__)
 # ------------------------------------------------------------
 
 _executor: Optional[AgentExecutor] = None
+_cache_provider = None
+
+
+def _get_session_memory(session_id: Optional[str]) -> Optional[PersistentMemory]:
+    """
+    Devuelve la memoria persistente de una sesión.
+
+    Si ElastiCache no está disponible, se degrada a la memoria en proceso del
+    executor sin romper la petición.
+    """
+    global _cache_provider
+    if not session_id or _cache_provider is None:
+        return None
+    try:
+        return PersistentMemory(
+            session_id=session_id,
+            redis_client=_cache_provider.client(),
+            ttl=settings.REDIS_TTL_SECONDS,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Memoria persistente no disponible; se continúa sin ella: %s", exc
+        )
+        _cache_provider = None
+        return None
+
+
+def _hydrate_state_from_memory(executor: AgentExecutor, memory: Optional[PersistentMemory]) -> None:
+    """Reconstruye el historial del agente desde ElastiCache."""
+    if memory is None:
+        if executor.state is None:
+            executor.state = create_initial_state("")
+        return
+
+    try:
+        messages = memory.get_messages()
+    except Exception as exc:
+        logger.warning("No se pudo leer la memoria de la sesión: %s", exc)
+        messages = []
+
+    executor.state = create_initial_state("")
+    for message in messages:
+        role = message.get("role")
+        content = message.get("content", "")
+        if role == "user":
+            executor.state = add_message_to_state(
+                executor.state, HumanMessage(content=content)
+            )
+        elif role == "assistant":
+            executor.state = add_message_to_state(
+                executor.state, AIMessage(content=content)
+            )
 
 
 def get_executor() -> AgentExecutor:
@@ -52,9 +106,11 @@ async def lifespan(app: FastAPI):
     Configura el ciclo de vida de la aplicación.
     """
     # Validar feature flags antes de inicializar dependencias
+    global _cache_provider
     logger.info("Iniciando API del agente farmacéutico...")
     validate_settings()
     logger.info(f"Backends activos: {settings.summary_line()}")
+    _cache_provider = get_cache_provider(settings)
     executor = get_executor()
     logger.info("AgentExecutor inicializado correctamente.")
     yield
@@ -158,13 +214,11 @@ async def query(request: QueryRequest) -> AgentResponse:
     """
     try:
         executor = get_executor()
+        memory = _get_session_memory(request.session_id)
 
-        # Si no hay estado, inicializarlo (o usar session_id para persistencia)
-        if executor.state is None:
-            executor.state = create_initial_state("")
-
-        # Si se proporciona session_id, se podría usar para cargar estado previo (pendiente de implementación)
-        # Por ahora, se mantiene el estado en memoria durante la sesión de la API.
+        # Con session_id se reconstruye el historial desde ElastiCache; sin él
+        # se mantiene el estado en proceso del executor.
+        _hydrate_state_from_memory(executor, memory)
 
         # Procesar la pregunta
         question = request.question.strip()
@@ -205,6 +259,14 @@ async def query(request: QueryRequest) -> AgentResponse:
                 executor.state,
                 AIMessage(content=final_answer)
             )
+            if memory is not None:
+                try:
+                    memory.add_message("user", question)
+                    memory.add_message("assistant", final_answer)
+                except Exception as exc:
+                    logger.warning(
+                        "No se pudo persistir la conversación: %s", exc
+                    )
             return AgentResponse(
                 answer=final_answer,
                 sources=[context] if context else None,

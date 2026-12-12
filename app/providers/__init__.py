@@ -1,6 +1,7 @@
 """Proveedores e interfaces para la migración a AWS."""
 
 from app.providers.factory import (
+    get_cache_provider,
     get_document_repository,
     get_embeddings_provider,
     get_inventory_repository,
@@ -9,6 +10,7 @@ from app.providers.factory import (
     get_web_search_provider,
 )
 from app.providers.interfaces import (
+    CacheProvider,
     DocumentRepository,
     EmbeddingsProvider,
     InventoryRepository,
@@ -20,6 +22,7 @@ from app.providers.interfaces import (
 )
 
 __all__ = [
+    "CacheProvider",
     "DocumentRepository",
     "EmbeddingsProvider",
     "InventoryRepository",
@@ -28,6 +31,7 @@ __all__ = [
     "SecretsProvider",
     "VectorStore",
     "WebSearchProvider",
+    "get_cache_provider",
     "get_document_repository",
     "get_embeddings_provider",
     "get_inventory_repository",

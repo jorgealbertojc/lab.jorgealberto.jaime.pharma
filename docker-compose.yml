@@ -31,27 +31,7 @@ services:
       - pharma-net
 
   # ============================================================
-  # 2. Redis (persistencia y caché)
-  # ============================================================
-  redis:
-    image: redis:7-alpine
-    container_name: lab-redis
-    restart: unless-stopped
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    command: redis-server --appendonly yes --appendfsync everysec --save 3600 1
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-    networks:
-      - pharma-net
-
-  # ============================================================
-  # 3. Chroma (vector store local con persistencia)
+  # 2. Chroma (vector store local con persistencia, rollback)
   # ============================================================
   chroma:
     image: chromadb/chroma:latest
@@ -66,7 +46,7 @@ services:
       - CHROMA_PORT=8000
 
   # ============================================================
-  # 6. Floci (emulador local de AWS para la migración)
+  # 3. Floci (emulador local de AWS para la migración)
   # ============================================================
   aws_floci:
     image: floci/floci:latest
@@ -100,7 +80,6 @@ services:
 # ============================================================
 volumes:
   ollama_data:
-  redis_data:
   chroma_data:
   aws_floci_data:
 

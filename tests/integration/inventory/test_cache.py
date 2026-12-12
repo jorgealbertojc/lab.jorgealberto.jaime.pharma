@@ -1,8 +1,8 @@
 """
 Tests de integración para InventoryCache.
 
-Requiere Redis en ejecución (host/port de settings). Usa un inventario
-sintético, sin depender de Google Sheets.
+Requiere ElastiCache (o Redis) en ejecución, resuelto desde la configuración.
+Usa un inventario sintético y no depende de Google Sheets.
 """
 
 import pytest
@@ -13,6 +13,7 @@ from typing import Iterator
 from app.core.config import settings
 from app.inventory.cache import InventoryCache
 from app.inventory.schema import Inventario, Medicamento
+from app.providers.factory import get_cache_provider
 
 
 def _sample_inventory() -> Inventario:
@@ -37,13 +38,8 @@ def _sample_inventory() -> Inventario:
 
 @pytest.fixture(scope="function")
 def redis_client() -> redis.Redis:
-    """Cliente Redis configurado desde settings."""
-    return redis.Redis(
-        host=settings.REDIS_HOST,
-        port=settings.REDIS_PORT,
-        db=settings.REDIS_DB_INDEX,
-        decode_responses=True,
-    )
+    """Cliente de caché configurado (ElastiCache por defecto)."""
+    return get_cache_provider(settings).client()
 
 
 @pytest.fixture(scope="function")

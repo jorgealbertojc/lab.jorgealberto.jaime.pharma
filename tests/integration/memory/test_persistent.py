@@ -1,10 +1,10 @@
 # tests/integration/memory/test_persistent.py
 """
-Tests de integración para PersistentMemory (Redis).
+Tests de integración para PersistentMemory (ElastiCache/Redis).
 
 Cada test crea su propia sesión (session_id único) y limpia los datos al finalizar,
-evitando colisiones entre tests. Se usa inyección de dependencias: el cliente Redis
-se obtiene desde la configuración global y se pasa al constructor.
+evitando colisiones entre tests. El cliente se obtiene del proveedor de caché
+configurado (ElastiCache por defecto).
 """
 
 import json
@@ -17,6 +17,7 @@ from typing import Iterator
 
 from app.core.config import settings
 from app.memory.persistent import PersistentMemory
+from app.providers.factory import get_cache_provider
 
 
 # ------------------------------------------------------------
@@ -26,14 +27,9 @@ from app.memory.persistent import PersistentMemory
 @pytest.fixture(scope="function")
 def redis_client() -> redis.Redis:
     """
-    Retorna un cliente Redis conectado usando la configuración global.
+    Retorna el cliente de caché configurado (ElastiCache por defecto).
     """
-    return redis.Redis(
-        host=settings.REDIS_HOST,
-        port=settings.REDIS_PORT,
-        db=settings.REDIS_DB_INDEX,
-        decode_responses=True,  # Para obtener strings directamente
-    )
+    return get_cache_provider(settings).client()
 
 
 @pytest.fixture(scope="function")

@@ -107,6 +107,7 @@ local con **Floci**.
 | Agente | LangGraph | Activo |
 | LLM principal | NVIDIA Nemotron vía `langchain-nvidia-ai-endpoints` | Activo |
 | LLM fallback | Ollama local | Activo |
+| LLM Bedrock | `ChatBedrockConverse` (staging y stub de Floci) | Activo |
 | Embeddings | Ollama `nomic-embed-text` (768 dims) | Activo |
 | Vector DB | OpenSearch (`opensearch-py`, k-NN) | Activo; Chroma como rollback |
 | Caché inventario | ElastiCache for Valkey (`redis-py`) | Activo en Floci |
@@ -128,6 +129,9 @@ local con **Floci**.
 - Nemotron es un modelo de razonamiento: un límite bajo de tokens produce
   respuestas vacías con `finish_reason=length`.
 - Si `NVIDIA_API_KEY` falta, se usa Ollama como fallback.
+- Con `LLM_PROVIDER=bedrock` se usa `ChatBedrockConverse`. En Floci el runtime
+  devuelve un stub; `BEDROCK_STUB_FALLBACK=true` detecta ese texto y responde
+  con Ollama. En staging el fallback no se activa porque la respuesta es real.
 
 ---
 
@@ -190,8 +194,11 @@ Vector DB (OpenSearch) → Documentos S3 → Internet
 
 - Todo el desarrollo se hace contra Floci (`http://localhost:4566`).
 - No se va a AWS real hasta que el agente funcione completo en local.
-- Lo que Floci no emula (Bedrock Llama, embeddings Bedrock, Bedrock KB, IAM
-  estricto) se implementa detrás de banderas y con tests de contrato.
+- Lo que Floci no emula (Bedrock Llama real, embeddings Bedrock reales, Bedrock
+  KB, Bedrock Agents, IAM estricto) se implementa detrás de banderas y con tests
+  de contrato.
+- Floci sí emula `bedrock-runtime`, pero devuelve un stub; el adaptador lo
+  detecta y cae a Ollama para no usar texto dummy como respuesta.
 - En local se usan NVIDIA/Ollama y DuckDuckGo como equivalentes funcionales.
 - En staging se encienden los proveedores reales.
 
@@ -205,7 +212,19 @@ Vector DB (OpenSearch) → Documentos S3 → Internet
 - Se usa el alias `pharma_docs` para cambiar de índice sin downtime.
 - Cambiar de embeddings obliga a reindexar; nunca mezclar dimensiones.
 
-### 5.5. Estrategia de ramas
+### 5.5. Estrategia del LLM y Bedrock
+
+- Local: NVIDIA NIM con Ollama como fallback.
+- `LLM_PROVIDER=bedrock` usa `ChatBedrockConverse` y `LLM_BEDROCK_MODEL_ID`.
+- Floci emula `bedrock-runtime` con una respuesta fija. Con
+  `BEDROCK_LOCAL_STUB=true` se permite el adaptador y con
+  `BEDROCK_STUB_FALLBACK=true` (por defecto) se detecta el stub y se delega en
+  Ollama. Si Bedrock no responde en Floci, también se degrada a Ollama.
+- Floci **no** emula Bedrock Agents clásico (`bedrock-agent` devuelve
+  `UnknownOperationException`); AgentCore es otra API y no se usa como LLM.
+- Staging: Bedrock Llama real con IAM; el fallback no se activa.
+
+### 5.6. Estrategia de ramas
 
 - `master`: estable, sin cambios de migración.
 - `feature/aws-migration`: rama principal de la migración.
@@ -220,7 +239,7 @@ Vector DB (OpenSearch) → Documentos S3 → Internet
   - `feature/aws-compute`
 - El merge a `master` se hace solo después del cutover.
 
-### 5.6. Estrategia de pruebas
+### 5.7. Estrategia de pruebas
 
 - **Unitarios**: sin red ni Docker.
 - **Contrato**: cada adaptador cumple su interfaz.
@@ -294,7 +313,8 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `AWS_DEFAULT_REGION` | `us-east-1` |
 | Credenciales | `test` / `test` |
 | `COMPUTE_MODE` | `local` |
-| `LLM_PROVIDER` | `nvidia` u `ollama` |
+| `LLM_PROVIDER` | `nvidia` u `ollama` (o `bedrock` con stub + fallback) |
+| `BEDROCK_STUB_FALLBACK` | `true` |
 | `EMBEDDINGS_PROVIDER` | `ollama` |
 | `VECTOR_BACKEND` | `opensearch` |
 | `INVENTORY_BACKEND` | `dynamodb` |
@@ -319,6 +339,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `AWS_ENDPOINT_URL` | vacío |
 | `COMPUTE_MODE` | `ecs` |
 | `LLM_PROVIDER` | `bedrock` |
+| `BEDROCK_STUB_FALLBACK` | `false` |
 | `EMBEDDINGS_PROVIDER` | `bedrock` |
 | `VECTOR_BACKEND` | `opensearch` |
 | `INVENTORY_BACKEND` | `dynamodb` |
@@ -359,7 +380,8 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 - **ELB v2**: API, no tráfico real de ALB.
 - **ECS**: red distinta a AWS; no valida ALB/VPC reales.
 - **Bedrock control plane**: catálogo simulado.
-- **Bedrock Runtime**: respuestas dummy.
+- **Bedrock Runtime**: respuestas dummy; el adaptador detecta el stub y cae a
+  Ollama en local.
 - **Bedrock Knowledge Bases**: no emulada.
 
 ### Reglas derivadas
@@ -375,7 +397,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 
 | Riesgo | Mitigación |
 |---|---|
-| Bedrock Runtime dummy en Floci | Contrato + fake; evaluar Llama en staging |
+| Bedrock Runtime dummy en Floci | Detección del stub + fallback a Ollama; evaluar Llama en staging |
 | KB no emulada | Fallback DuckDuckGo + contrato |
 | Dimensión de embeddings distinta | Índices versionados + alias + reindexación |
 | IAM parcial en Floci | Validación estática + smoke staging |
@@ -405,6 +427,7 @@ S3 → SQS → worker de ingesta (ECS) → extracción → chunking
 | `terraform/envs/floci/` | IaC de S3, SQS, DynamoDB, OpenSearch y ElastiCache |
 | `app/tools/web_search.py` | Búsqueda web y filtro de dominios |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
+| `app/providers/bedrock_llm.py` | LLM Bedrock con fallback al stub de Floci |
 | `app/providers/elasticache.py` | Resolución de endpoint y cliente de caché |
 | `app/inventory/cache.py` | Caché de inventario (ElastiCache) |
 | `app/memory/persistent.py` | Memoria conversacional (ElastiCache) |

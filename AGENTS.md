@@ -210,6 +210,7 @@ docker compose logs -f aws_floci
 | `app/tools/web_search.py` | DuckDuckGo y filtro de dominios médicos |
 | `app/providers/dynamodb_inventory.py` | Repositorio de inventario DynamoDB |
 | `app/providers/bedrock_embeddings.py` | Embeddings Titan de Bedrock (staging) |
+| `app/providers/bedrock_llm.py` | LLM Bedrock con detección del stub y fallback local |
 | `app/inventory/cache.py` | Caché de inventario Redis-compatible (ElastiCache) |
 | `app/memory/persistent.py` | Memoria conversacional Redis-compatible (ElastiCache) |
 | `app/providers/elasticache.py` | Resolución de endpoint ElastiCache y cliente Redis |
@@ -281,6 +282,9 @@ docker compose logs -f aws_floci
 | `AWS_ENDPOINT_URL` | `http://localhost:4566` | vacío |
 | `COMPUTE_MODE` | `local` | `ecs` |
 | `LLM_PROVIDER` | `nvidia`/`ollama` | `bedrock` |
+| `LLM_BEDROCK_MODEL_ID` | modelo Llama del catálogo Floci | modelo real de staging |
+| `BEDROCK_LOCAL_STUB` | `false` (o `true` para probar) | `false` |
+| `BEDROCK_STUB_FALLBACK` | `true` | `false` |
 | `EMBEDDINGS_PROVIDER` | `ollama` | `bedrock` |
 | `VECTOR_BACKEND` | `opensearch` | `opensearch` |
 | `INVENTORY_BACKEND` | `dynamodb` | `dynamodb` |

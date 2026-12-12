@@ -123,8 +123,11 @@ red; ECS/ALB se valida en staging.
 - El modelo concreto se parametriza con `LLM_BEDROCK_MODEL_ID`; se elige por
   calidad/coste/latencia con una evaluación comparativa en staging.
 
-En Floci, `Bedrock Runtime` responde con datos dummy. Por eso el LLM local sigue
-siendo NVIDIA u Ollama y el adaptador Bedrock se prueba con contrato + fake.
+En Floci, `Bedrock Runtime` responde con un stub identificable. Por eso el LLM
+local sigue siendo NVIDIA u Ollama; con `LLM_PROVIDER=bedrock` y
+`BEDROCK_LOCAL_STUB=true` se ejercita el adaptador y, si
+`BEDROCK_STUB_FALLBACK=true`, la respuesta stub se sustituye por Ollama. En
+staging, Bedrock devuelve inferencia real y el fallback no se activa.
 
 ### 4.3. Embeddings: Bedrock Titan Embeddings V2
 
@@ -258,6 +261,8 @@ adaptador KB se prueba con contrato/fake. En staging se enciende
 | `COMPUTE_MODE` | `local` | `ecs` | `local` | Dónde corre la app |
 | `LLM_PROVIDER` | `nvidia` u `ollama` | `bedrock` | `nvidia` | Proveedor del LLM |
 | `LLM_BEDROCK_MODEL_ID` | — | ID de Llama | vacío | Modelo Bedrock |
+| `BEDROCK_LOCAL_STUB` | `true` para probar Bedrock | `false` | `false` | Permite Bedrock contra el stub de Floci |
+| `BEDROCK_STUB_FALLBACK` | `true` | `false` | `true` | Sustituye el stub de Floci por Ollama |
 | `EMBEDDINGS_PROVIDER` | `ollama` | `bedrock` | `ollama` | Embeddings |
 | `EMBEDDINGS_BEDROCK_MODEL_ID` | — | Titan V2 | vacío | Modelo de embeddings |
 | `VECTOR_BACKEND` | `opensearch` | `opensearch` | `opensearch` | Vector store (`chroma` para rollback) |
@@ -618,7 +623,18 @@ inventario, TTL, aislamiento por sesión y reconexión tras `reset()`.
 6. Evaluar calidad/latencia/coste de la variante Llama elegida.
 
 **Tests:** contrato con cliente fake; e2e local con LLM real (NVIDIA/Ollama);
-smoke en staging con Bedrock; validación de citas y formato de respuesta.
+detección del stub de Floci y fallback local; smoke en staging con Bedrock;
+validación de citas y formato de respuesta.
+
+**Estado:** completo contra Floci. `BedrockLLMProvider` usa
+`ChatBedrockConverse` con endpoint, región y credenciales de la configuración.
+Con `LLM_PROVIDER=bedrock`, `BEDROCK_LOCAL_STUB=true` y
+`BEDROCK_STUB_FALLBACK=true`, el adaptador detecta el stub de Floci y responde
+con Ollama; si Bedrock no está disponible en Floci, también cae a Ollama. En
+staging usa Bedrock real. Validado con `converse` real contra
+Floci y con tests unitarios, de contrato e integración. Floci no emula Bedrock
+Agents clásico (`bedrock-agent` no está soportado); AgentCore es otra API y no
+se usa como LLM.
 
 ### Fase 8 — Búsqueda web con Bedrock KB
 
@@ -665,7 +681,8 @@ Checklist obligatorio antes de tocar AWS:
 - [ ] Inventario servido desde DynamoDB.
 - [ ] RAG completo con OpenSearch (sin Chroma).
 - [ ] Caché y memoria en ElastiCache (sin Redis local ni Webdis).
-- [ ] LLM local funcionando (NVIDIA/Ollama) y adaptador Bedrock listo.
+- [ ] LLM local funcionando (NVIDIA/Ollama) y adaptador Bedrock con detección
+      de stub y fallback listo.
 - [ ] Búsqueda web local funcionando y adaptador KB listo.
 - [ ] Suite unitaria + contratos + integración en verde.
 - [ ] `bootstrap.sh` reproducible desde cero.

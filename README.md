@@ -45,6 +45,12 @@ IA_MODEL_TEMPERATURE=0.0
 IA_MODEL_TIMEOUT=60
 IA_MODEL_MAX_TOKENS=8192
 
+# Bedrock (staging o local contra el stub de Floci)
+LLM_PROVIDER=nvidia
+LLM_BEDROCK_MODEL_ID=meta.llama3-1-8b-instruct-v1:0
+BEDROCK_LOCAL_STUB=false
+BEDROCK_STUB_FALLBACK=true
+
 # Embeddings (Ollama local)
 IA_MODEL_HOST=http://localhost:11434
 IA_MODEL_EMBEDDED_NAME=nomic-embed-text
@@ -260,6 +266,7 @@ scripts/load_inventory.py    # carga idempotente de inventario a DynamoDB
 - **FastAPI** – API REST
 - **OpenSearch** – Índice vectorial k-NN (Chroma como rollback)
 - **ElastiCache for Valkey** – Caché y memoria persistente (Redis local solo como fallback de desarrollo)
+- **Bedrock Runtime** – LLM en staging; en local se prueba contra el stub de Floci con fallback a Ollama
 - **Ollama** – Modelos LLM locales
 - **DynamoDB** – Inventario; **S3** – documentos; **SQS** – eventos
 - **pytest** – Tests unitarios e integración
